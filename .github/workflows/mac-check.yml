@@ -1,0 +1,25 @@
+# Shows which Mac types GitHub has available right now, and compiles the Polybar keyboard bridge.
+name: Mac check
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel, macos-26, macos-26-intel]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: ios-port
+      - run: |
+          uname -m; sw_vers -productVersion; xcodebuild -version; df -h / | tail -1; sysctl -n hw.memsize
+          xcrun --sdk iphoneos clang -fsyntax-only -fobjc-arc -Wall -Werror -target arm64-apple-ios15.0 ios-port/Native/YargKeyboard.m
+          echo "bridge compiles"

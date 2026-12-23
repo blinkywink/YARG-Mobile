@@ -8,6 +8,12 @@ name: YARG iOS build
 
 on:
   workflow_dispatch:
+    inputs:
+      runner:
+        description: "Mac type. GitHub often runs short of one of them (see the Mac check workflow)."
+        type: choice
+        default: macos-15
+        options: [macos-15, macos-15-intel, macos-26, macos-26-intel]
 
 concurrency:
   group: yarg-ios
@@ -21,7 +27,7 @@ permissions:
 jobs:
   ios:
     name: iPhone IPA
-    runs-on: macos-15-intel
+    runs-on: ${{ inputs.runner }}
     timeout-minutes: 300
     steps:
       - name: Check out (with YARG.Core)
@@ -102,8 +108,8 @@ jobs:
         uses: actions/cache@v4
         with:
           path: Library
-          key: yarg-ios-library-${{ hashFiles('Packages/packages-lock.json', 'ProjectSettings/ProjectVersion.txt') }}
-          restore-keys: yarg-ios-library-
+          key: yarg-ios-library-${{ runner.arch }}-${{ hashFiles('Packages/packages-lock.json', 'ProjectSettings/ProjectVersion.txt') }}
+          restore-keys: yarg-ios-library-${{ runner.arch }}-
 
       - name: Install Unity with iOS support
         run: |
@@ -111,7 +117,9 @@ jobs:
           read -r version revision < <(sed -nE 's/^m_EditorVersionWithRevision: ([^ ]+) \(([0-9a-f]+)\).*/\1 \2/p' ProjectSettings/ProjectVersion.txt)
           base="https://download.unity3d.com/download_unity/$revision"
           df -h /
-          for file in "MacEditorInstaller/Unity-$version.pkg" \
+          editor=MacEditorInstaller
+          [ "$(uname -m)" = arm64 ] && editor=MacEditorInstallerArm64
+          for file in "$editor/Unity-$version.pkg" \
                       "MacEditorTargetInstaller/UnitySetup-iOS-Support-for-Editor-$version.pkg"; do
             pkg="$RUNNER_TEMP/$(basename "$file")"
             curl -fL --retry 5 --retry-all-errors -sS -o "$pkg" "$base/$file"
