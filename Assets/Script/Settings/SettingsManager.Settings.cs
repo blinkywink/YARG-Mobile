@@ -596,7 +596,11 @@ namespace YARG.Settings
             #region Graphics
 
             public ToggleSetting VSync            { get; } = new(true, VSyncCallback);
+#if UNITY_IOS && !UNITY_EDITOR
+            public IntSetting    FpsCap           { get; } = new(120, 0, onChange: FpsCapCallback);
+#else
             public IntSetting    FpsCap           { get; } = new(60, 0, onChange: FpsCapCallback);
+#endif
             public IntSetting    VenueFpsCap      { get; } = new(60, 0);
             public IntSetting    BackgroundFpsCap { get; } = new(10, 0);
 
@@ -1117,7 +1121,17 @@ namespace YARG.Settings
 
             private static void FpsCapCallback(int value)
             {
+                ApplyFpsCap(value);
+            }
+
+            public static void ApplyFpsCap(int value)
+            {
+#if UNITY_IOS && !UNITY_EDITOR
+                // iOS ignores VSync, and "no cap" means 30 fps there
+                Application.targetFrameRate = value > 0 ? value : 120;
+#else
                 Application.targetFrameRate = value;
+#endif
             }
 
             private static void FullscreenModeCallback(FullScreenMode value)

@@ -173,6 +173,9 @@ namespace YARG.Song
         public static async UniTask RunRefresh(bool quick, LoadingContext? context = null)
 #nullable disable
         {
+#if UNITY_IOS && !UNITY_EDITOR
+            await IosSongFolderWatcher.MarkScanned();
+#endif
             var directories = new List<string>(SettingsManager.Settings.SongFolders);
             string setlistPath = PathHelper.SetlistPath;
             if (!string.IsNullOrEmpty(setlistPath) && !directories.Contains(setlistPath))

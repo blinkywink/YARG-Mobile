@@ -98,8 +98,14 @@ namespace YARG
                 });
             }
 
+#if UNITY_IOS && !UNITY_EDITOR
+            // Songs are added through the Files app, so look for new ones on every start.
+            // Songs that did not change still come from the cache.
+            await SongContainer.RunRefresh(false, context);
+#else
             // Fast scan (cache read) on startup
             await SongContainer.RunRefresh(true, context);
+#endif
         }
 
         private static async UniTask UpdateSourcesAndGenres(LoadingContext context)

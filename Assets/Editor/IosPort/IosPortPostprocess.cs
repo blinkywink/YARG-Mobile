@@ -123,6 +123,14 @@ void YargHapticImpact(float intensity, int style)
             File.WriteAllText(Path.Combine(buildPath, haptics), HAPTICS_SOURCE);
             project.AddFileToBuild(frameworkTarget, project.AddFile(haptics, haptics, PBXSourceTree.Source));
 
+            // The Bluetooth keyboard bridge for the Polybar (YARG.Input.Polybar.PolybarInput)
+            const string keyboard = "Classes/IosPort/YargKeyboard.m";
+            File.Copy(Path.Combine(Directory.GetCurrentDirectory(), "ios-port/Native/YargKeyboard.m"),
+                Path.Combine(buildPath, keyboard), true);
+            string keyboardFile = project.AddFile(keyboard, keyboard, PBXSourceTree.Source);
+            project.AddFileToBuildWithFlags(frameworkTarget, keyboardFile, "-fobjc-arc");
+            project.AddFrameworkToProject(frameworkTarget, "GameController.framework", false);
+
             project.WriteToFile(projectPath);
         }
 
@@ -137,6 +145,8 @@ void YargHapticImpact(float intensity, int style)
             root.SetBoolean("UIFileSharingEnabled", true);
             root.SetBoolean("LSSupportsOpeningDocumentsInPlace", true);
             root.SetBoolean("UIRequiresFullScreen", true);
+            // Without this, iPhones hold every app to 60 fps, even on a 120 Hz screen.
+            root.SetBoolean("CADisableMinimumFrameDurationOnPhone", true);
             root.SetBoolean("UIStatusBarHidden", true);
             root.SetString("NSMicrophoneUsageDescription", "YARG uses the microphone for vocals.");
             root.SetString("NSBluetoothAlwaysUsageDescription", "YARG uses Bluetooth for instrument controllers.");

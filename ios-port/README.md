@@ -1,9 +1,10 @@
 # YARG Mobile (iOS port)
 
-An unofficial iPhone build of YARG for sideloading. Made by Claude Strife - X.
+An unofficial iPhone build of YARG for sideloading. Made by Claude Strife - X, then changed for
+the Polybar Mini, 120 fps and automatic song import. See `POLYBAR-SETUP.md` for how to use it.
 
 - `.github/workflows/ios-port.yml` builds an unsigned IPA (Actions > "YARG iOS build").
-  It needs the repository secrets `UNITY_LICENSE`, `UNITY_EMAIL` and `UNITY_PASSWORD`.
+  It needs the repository secrets `UNITY_EMAIL` and `UNITY_PASSWORD` (no license file).
 - `build-natives.sh` fetches the BASS iOS frameworks (free for non-commercial
   use, from un4seen.com; never stored here) and builds `yarg_audio.framework`.
 - `PatchPInvoke` points the managed BASS and SQLite bindings at the linked
@@ -12,9 +13,9 @@ An unofficial iPhone build of YARG for sideloading. Made by Claude Strife - X.
   turns on the Files-app song folder.
 
 Not on iOS: VLC video playback (Unity's VideoPlayer is used instead), Discord status, USB lighting.
-Songs: the app makes Files > On My iPhone > YARG Mobile > Songs and adds it as a song
+Songs: the app makes Files > On My iPhone > YARG > Songs and adds it as a song
 folder automatically. Copy song folders or .sng files there (from iCloud Drive, a USB
-drive, AirDrop...), then Settings > Song Manager > Scan Songs.
+drive, AirDrop...). They are scanned when the app starts or is returned to.
 
 Menus are padded clear of the Dynamic Island and rounded corners (the game itself still
 fills the screen). Settings > Graphics > Menu Size (100-140%, default 110%) makes menu
@@ -35,11 +36,10 @@ hides them anywhere. Make a five-fret guitar profile once, bind it to the on-scr
 gamepad ("Default Gamepad as 5F Guitar" works as-is), then tap a pad to connect it.
 Controllers: Bluetooth gamepads iOS recognises (Xbox, PlayStation, Switch Pro, MFi) work,
 including a CRKD neck (binding mode "CRKD Guitar (Mode 1)"). Guitars that present as a
-USB keyboard (e.g. Santroller in keyboard mode, through a USB-C/Lightning adapter) work
-as a keyboard profile: defaults are frets 1-5, strum Up/Down arrows (or Enter/Right Shift),
-star power Backspace. Wired XInput (Xbox 360-style) devices are generally not recognised by iOS; test before relying on one.
+keyboard over Bluetooth or USB (e.g. Santroller in keyboard mode) are turned into a five-fret
+guitar by `ios-port/Native/YargKeyboard.m` and `Assets/Script/Input/Polybar`. Wired XInput (Xbox 360-style) devices are generally not recognised by iOS; test before relying on one.
 
-Build: Actions > "YARG iOS build" > Run workflow. The IPA is the run's `YARG-Mobile-ipa-runN` artifact.
+Build: Actions > "YARG iOS build" > Run workflow. The IPA is the run's `YARG-iPhone-ipa-buildN` artifact.
 
 Wi-Fi Remote: Settings > Graphics > Wi-Fi Remote turns on a small web server
 (`Assets/Script/Persistent/IosRemote.cs`, port 8080). A toast shows the address, for example

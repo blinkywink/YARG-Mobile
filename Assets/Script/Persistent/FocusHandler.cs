@@ -54,7 +54,7 @@ namespace YARG
                 {
                     // Restore from the live settings so changes made while unfocused are respected.
                     QualitySettings.vSyncCount = SettingsManager.Settings.VSync.Value ? 1 : 0;
-                    Application.targetFrameRate = SettingsManager.Settings.FpsCap.Value;
+                    SettingsManager.SettingContainer.ApplyFpsCap(SettingsManager.Settings.FpsCap.Value);
                     _framerateLimitedFromFocusLoss = false;
                 }
             }

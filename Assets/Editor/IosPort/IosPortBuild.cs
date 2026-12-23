@@ -15,7 +15,7 @@ namespace YARG.Editor.IosPort
     /// </summary>
     public static class IosPortBuild
     {
-        public const string BUNDLE_ID = "com.claudestrife.yargmobile";
+        public const string BUNDLE_ID = "com.personal.yargios";
         public const string OUTPUT = "build/iOS/YARG-iOS";
 
         public static void Build()
@@ -29,7 +29,7 @@ namespace YARG.Editor.IosPort
             PlayerSettings.iOS.requiresFullScreen = true;
             PlayerSettings.iOS.hideHomeButton = true;
             PlayerSettings.iOS.deferSystemGesturesMode = UnityEngine.iOS.SystemGestureDeferMode.All;
-            PlayerSettings.productName = "YARG Mobile";
+            PlayerSettings.productName = "YARG";
 
             // Same text-formatting support the desktop builds compile with.
             string defines = PlayerSettings.GetScriptingDefineSymbols(target);

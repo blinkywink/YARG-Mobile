@@ -196,7 +196,14 @@ namespace YARG.Gameplay.Player
 
         /// <summary>Creates the concrete guitar engine instance.</summary>
         protected virtual GuitarEngine BuildEngine(GuitarEngineParameters parameters)
-            => new YargFiveFretGuitarEngine(NoteTrack, SyncTrack, parameters, Player.Profile.IsBot);
+        {
+#if UNITY_IOS || YARG_MOBILE_UI
+            // The "pad rules" ignore strumming in charts where every note is a tap. Touch players
+            // need that (all of their notes are taps), but a guitar plays by the normal rules.
+            YargFiveFretGuitarEngine.PadRulesEnabled = YARG.Input.Touch.TouchTapLanes.IsTouchPlayer(Player);
+#endif
+            return new YargFiveFretGuitarEngine(NoteTrack, SyncTrack, parameters, Player.Profile.IsBot);
+        }
 
         protected override GuitarEngine CreateEngine()
         {

@@ -32,8 +32,8 @@ namespace YARG.Menu
         private bool _wasOn;
         private float _nextScan;
 
-        /// <summary>YARG Mobile: the Festival look is the game's only skin (no setting).</summary>
-        public static bool On => true;
+        /// <summary>Off: this build keeps YARG's own look, Star Power rules and star thresholds.</summary>
+        public static bool On => false;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Create()

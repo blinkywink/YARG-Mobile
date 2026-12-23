@@ -1,21 +1,22 @@
 # YARG iOS port: builds an unsigned IPA for sideloading (SideStore).
-# Needs three repository secrets (Settings > Secrets and variables > Actions):
-# UNITY_LICENSE (contents of the Unity Personal .ulf), UNITY_EMAIL, UNITY_PASSWORD.
+# Needs two repository secrets (Settings > Secrets and variables > Actions): UNITY_EMAIL and
+# UNITY_PASSWORD, of an account without two-factor sign-in. No license file: Unity no longer makes
+# the .ulf files for Personal licenses, so Unity's licensing client takes a seat for the build and
+# gives it back at the end.
 # Made by Claude Strife - X.
 name: YARG iOS build
 
 on:
   workflow_dispatch:
-  push:
-    branches: [ios-port]
 
 concurrency:
-  group: yarg-ios-${{ github.ref }}
+  group: yarg-ios
   cancel-in-progress: false
 
-# Releases: every successful build is published with a direct .ipa link for the phone.
+# The IPA is only kept as an artifact of the run. It is not published as a release: it contains
+# BASS, which is free for personal use but not ours to hand out.
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   ios:
@@ -29,9 +30,25 @@ jobs:
           submodules: recursive
           lfs: true
 
+      - name: Check the Unity secrets
+        env:
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        run: |
+          missing=0
+          for name in UNITY_EMAIL UNITY_PASSWORD; do
+            if [ -z "${!name}" ]; then echo "::error::secret $name is not set"; missing=1; fi
+          done
+          exit $missing
+
       - name: Build number
-        # Continues the numbering from the old fork (whose last build was 27).
-        run: echo "BUILD_NUMBER=$(( ${{ github.run_number }} + 25 ))" >> "$GITHUB_ENV"
+        run: echo "BUILD_NUMBER=${{ github.run_number }}" >> "$GITHUB_ENV"
+
+      - name: Check that the Polybar keyboard bridge compiles
+        # Takes seconds, where the Unity export and Xcode build take most of an hour
+        run: >
+          xcrun --sdk iphoneos clang -fsyntax-only -fobjc-arc -Wall -Werror
+          -target arm64-apple-ios15.0 ios-port/Native/YargKeyboard.m
 
       - name: Native libraries (BASS, yarg_audio, STB)
         run: ios-port/build-natives.sh
@@ -81,18 +98,6 @@ jobs:
       - name: Point the BASS and SQLite bindings at the linked libraries
         run: dotnet run --project ios-port/PatchPInvoke -c Release -- Assets/Packages
 
-      - name: Check the Unity secrets
-        env:
-          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
-          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
-          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
-        run: |
-          missing=0
-          for name in UNITY_LICENSE UNITY_EMAIL UNITY_PASSWORD; do
-            if [ -z "${!name}" ]; then echo "::error::secret $name is not set"; missing=1; fi
-          done
-          exit $missing
-
       - name: Restore the Unity Library cache
         uses: actions/cache@v4
         with:
@@ -100,18 +105,63 @@ jobs:
           key: yarg-ios-library-${{ hashFiles('Packages/packages-lock.json', 'ProjectSettings/ProjectVersion.txt') }}
           restore-keys: yarg-ios-library-
 
-      - name: Export the Xcode project (Unity)
-        uses: game-ci/unity-builder@v4
+      - name: Install Unity with iOS support
+        run: |
+          set -euo pipefail
+          read -r version revision < <(sed -nE 's/^m_EditorVersionWithRevision: ([^ ]+) \(([0-9a-f]+)\).*/\1 \2/p' ProjectSettings/ProjectVersion.txt)
+          base="https://download.unity3d.com/download_unity/$revision"
+          df -h /
+          for file in "MacEditorInstaller/Unity-$version.pkg" \
+                      "MacEditorTargetInstaller/UnitySetup-iOS-Support-for-Editor-$version.pkg"; do
+            pkg="$RUNNER_TEMP/$(basename "$file")"
+            curl -fL --retry 5 --retry-all-errors -sS -o "$pkg" "$base/$file"
+            pkgutil --check-signature "$pkg" | grep "Unity Technologies"
+            sudo installer -pkg "$pkg" -target /
+            rm "$pkg"
+          done
+          df -h /
+          client=$(find /Applications/Unity/Unity.app/Contents -type f -name Unity.Licensing.Client | head -1)
+          [ -n "$client" ] || { echo "::error::Unity's licensing client was not found"; exit 1; }
+          echo "LICENSING_CLIENT=$client" >> "$GITHUB_ENV"
+          sudo mkdir -p "/Library/Application Support/Unity"
+          sudo chmod 777 "/Library/Application Support/Unity"
+
+      - name: Activate Unity Personal
+        id: activate
         env:
-          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            # Set first: even a failed attempt may have taken a seat
+            echo "attempted=true" >> "$GITHUB_OUTPUT"
+            if "$LICENSING_CLIENT" --activate-all --include-personal \
+                --username "$UNITY_EMAIL" --password "$UNITY_PASSWORD"; then exit 0; fi
+            sleep $((attempt * 20))
+          done
+          echo "::error::Unity did not give out a license. Check the email and password secrets, and that the account has no two-factor sign-in."
+          exit 1
+
+      - name: Export the Xcode project (Unity)
+        env:
           YARG_IOS_BUILD_NUMBER: ${{ env.BUILD_NUMBER }}
-        with:
-          targetPlatform: iOS
-          buildMethod: YARG.Editor.IosPort.IosPortBuild.Build
-          cacheUnityInstallationOnMac: true
-          allowDirtyBuild: true
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          # IosPortBuild ends Unity with exit code 1 if the build failed; pipefail passes that on
+          /Applications/Unity/Unity.app/Contents/MacOS/Unity -batchmode -nographics -quit \
+            -projectPath "$GITHUB_WORKSPACE" -buildTarget iOS \
+            -executeMethod YARG.Editor.IosPort.IosPortBuild.Build -logFile - 2>&1 | tee build/unity.log
+
+      - name: Give the Unity license back
+        if: always() && steps.activate.outputs.attempted == 'true'
+        env:
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        run: |
+          "$LICENSING_CLIENT" --deactivate-all --username "$UNITY_EMAIL" --password "$UNITY_PASSWORD" ||
+            echo "::warning::The Unity license was not given back. If later builds cannot activate, sign out of Unity on unused machines."
 
       - name: Build the unsigned IPA (Xcode)
         run: |
@@ -124,42 +174,26 @@ jobs:
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             archive | tail -200
           app=$(find "$RUNNER_TEMP/YARG.xcarchive/Products/Applications" -maxdepth 1 -name '*.app' | head -1)
+          # Fail here rather than on the phone if a setting did not make it into the app
+          for key in CADisableMinimumFrameDurationOnPhone UIFileSharingEnabled LSSupportsOpeningDocumentsInPlace; do
+            [ "$(/usr/libexec/PlistBuddy -c "Print :$key" "$app/Info.plist")" = true ] || { echo "::error::$key is not on"; exit 1; }
+          done
           mkdir -p "$RUNNER_TEMP/ipa/Payload"
           cp -R "$app" "$RUNNER_TEMP/ipa/Payload/"
-          name="YARG-Mobile-build${BUILD_NUMBER}-unsigned.ipa"
+          name="YARG-iPhone-build${BUILD_NUMBER}.ipa"
           (cd "$RUNNER_TEMP/ipa" && zip -qr -y "$GITHUB_WORKSPACE/$name" Payload)
           echo "IPA=$name" >> "$GITHUB_ENV"
           {
             echo "### ✅ $name"
-            echo "Size: $(du -h "$name" | cut -f1). Unsigned: install it with SideStore."
+            echo "Size: $(du -h "$name" | cut -f1). Unsigned: install it with Sideloadly or SideStore."
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload the IPA
         uses: actions/upload-artifact@v4
         with:
-          name: YARG-Mobile-ipa-build${{ env.BUILD_NUMBER }}
+          name: YARG-iPhone-ipa-build${{ env.BUILD_NUMBER }}
           path: ${{ env.IPA }}
           retention-days: 30
-
-      # A direct download link for the phone (Safari / SideStore / LiveContainer):
-      #   this build:  .../releases/download/ios-build-N/YARG-Mobile.ipa
-      #   newest:      .../releases/latest/download/YARG-Mobile.ipa
-      - name: Publish the IPA as a release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          n=$BUILD_NUMBER
-          cp "$IPA" YARG-Mobile.ipa
-          notes="$(git log -1 --format=%B | grep -v '^Co-Authored-By' || true)"
-          # A rerun of the same build replaces the file on the existing release.
-          if gh release view "ios-build-$n" --repo "${{ github.repository }}" >/dev/null 2>&1; then
-            gh release upload "ios-build-$n" YARG-Mobile.ipa --clobber --repo "${{ github.repository }}"
-          else
-            gh release create "ios-build-$n" YARG-Mobile.ipa --repo "${{ github.repository }}" --target "${{ github.sha }}"               --title "iOS Build $n - Claude Strife" --notes "$notes" --latest
-          fi
-          url="https://github.com/${{ github.repository }}/releases/download/ios-build-$n/YARG-Mobile.ipa"
-          echo "### 📱 Download on iPhone: $url" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload the build logs
         if: failure()

@@ -354,7 +354,7 @@ namespace YARG.Settings
         /// YARG Android port: the same Songs folder, in the app's own storage
         /// (Android/data/com.claudestrife.yargmobile/files/Songs, reachable over USB and the
         /// Wi-Fi Remote).
-        /// YARG iOS port: songs live in Files > On My iPhone > YARG Mobile > Songs (the app's
+        /// YARG iOS port: songs live in Files > On My iPhone > YARG > Songs (the app's
         /// Documents folder is shared with the Files app). Make sure that folder exists and is a
         /// song folder. Re-sideloading moves the app's container, so a "…/Documents/Songs"
         /// entry from an earlier install is replaced rather than left pointing nowhere.
@@ -370,8 +370,8 @@ namespace YARG.Settings
                 if (!File.Exists(readme))
                 {
                     File.WriteAllText(readme,
-                        "Copy song folders (or .sng files) into this Songs folder, then in YARG open\n" +
-                        "Settings > Song Manager and press Scan Songs.\n");
+                        "Copy song folders (or .sng files) into this Songs folder, then go back to YARG.\n" +
+                        "New songs are added by themselves. Unzip .zip files first (tap them in Files).\n");
                 }
 
                 var folders = Settings.SongFolders;
