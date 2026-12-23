@@ -128,7 +128,11 @@ jobs:
             rm "$pkg"
           done
           df -h /
-          client=$(find /Applications/Unity/Unity.app/Contents -type f -name Unity.Licensing.Client | head -1)
+          # The installer puts the editor in a folder named after its version
+          app="/Applications/Unity/Unity-$version/Unity.app"
+          [ -x "$app/Contents/MacOS/Unity" ] || { echo "::error::Unity is not at $app"; ls /Applications/Unity; exit 1; }
+          echo "UNITY_APP=$app" >> "$GITHUB_ENV"
+          client=$(find "$app/Contents" -type f -name Unity.Licensing.Client | head -1)
           [ -n "$client" ] || { echo "::error::Unity's licensing client was not found"; exit 1; }
           echo "LICENSING_CLIENT=$client" >> "$GITHUB_ENV"
           sudo mkdir -p "/Library/Application Support/Unity"
@@ -158,7 +162,7 @@ jobs:
           set -euo pipefail
           mkdir -p build
           # IosPortBuild ends Unity with exit code 1 if the build failed; pipefail passes that on
-          /Applications/Unity/Unity.app/Contents/MacOS/Unity -batchmode -nographics -quit \
+          "$UNITY_APP/Contents/MacOS/Unity" -batchmode -nographics -quit \
             -projectPath "$GITHUB_WORKSPACE" -buildTarget iOS \
             -executeMethod YARG.Editor.IosPort.IosPortBuild.Build -logFile - 2>&1 | tee build/unity.log
 
