@@ -644,6 +644,8 @@ namespace YARG.Gameplay
         public double GetAudioPlaybackTime(double songTime)
             => _songRunner.GetAudioPlaybackTime(songTime);
 
+        private bool _songEnded;
+
         private bool EndSong()
         {
             _crowdClapScheduler?.Dispose();
@@ -666,9 +668,18 @@ namespace YARG.Gameplay
                 Pause(false);
                 return true;
             }
+
+            // Stop the song before leaving, as quitting from the pause menu does. Leaving takes a few
+            // frames, and a running song would end again in each of them, and have its audio closed
+            // while it plays.
+            YargLogger.LogInfo("Song ended, stopping playback");
+            _songEnded = true;
+            _songRunner.Pause();
+
 #nullable enable
             ReplayInfo? replayInfo = null;
 #nullable disable
+            YargLogger.LogInfo("Song ended, saving the replay");
             try
             {
                 _isReplaySaved = false;
@@ -680,7 +691,38 @@ namespace YARG.Gameplay
             }
 
             // Pass the score info to the stats screen
-            GlobalVariables.State.ScoreScreenStats = new ScoreScreenStats
+            // (The song is stopped, so a failure here has to leave as well)
+            try
+            {
+                GlobalVariables.State.ScoreScreenStats = CreateScoreScreenStats(replayInfo);
+            }
+            catch (Exception e)
+            {
+                YargLogger.LogException(e, "Failed to create the results!");
+                ForceQuitSong();
+                return true;
+            }
+
+            // The song is over either way: a score that can't be saved must not keep the player here
+            YargLogger.LogInfo("Song ended, recording the score");
+            try
+            {
+                RecordScores(replayInfo);
+            }
+            catch (Exception e)
+            {
+                YargLogger.LogException(e, "Failed to record scores!");
+            }
+
+            // Go to the score screen
+            YargLogger.LogInfo("Song ended, opening the results");
+            GlobalVariables.Instance.LoadScene(SceneIndex.Score);
+            return true;
+        }
+
+        private ScoreScreenStats CreateScoreScreenStats(ReplayInfo replayInfo)
+        {
+            return new ScoreScreenStats
             {
                 PlayerScores = _players.Select(player => new PlayerScoreCard
                 {
@@ -704,20 +746,6 @@ namespace YARG.Gameplay
 
                 ReplayInfo = replayInfo,
             };
-
-            // The song is over either way: a score that can't be saved must not keep the player here
-            try
-            {
-                RecordScores(replayInfo);
-            }
-            catch (Exception e)
-            {
-                YargLogger.LogException(e, "Failed to record scores!");
-            }
-
-            // Go to the score screen
-            GlobalVariables.Instance.LoadScene(SceneIndex.Score);
-            return true;
         }
 
         private void RecordScores(ReplayInfo replayInfo)
@@ -950,6 +978,12 @@ namespace YARG.Gameplay
 
         public void TogglePause()
         {
+            // Unpausing would start the finished song again while the results load
+            if (_songEnded)
+            {
+                return;
+            }
+
             if (IsHudEditing)
             {
                 SetEditHUD(on: false);

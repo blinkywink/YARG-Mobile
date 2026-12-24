@@ -43,7 +43,7 @@ namespace YARG.Gameplay.Visuals
 
         private const float TABLET_SCALE = 1.5f;
         private const float TABLET_MAX_ASPECT = 1.6f; // iPads are 4:3 to 3:2, iPhones 16:9 and wider.
-        private static bool IsTabletLandscape =>
+        public static bool IsTabletLandscape =>
             Screen.width > Screen.height && Screen.width < Screen.height * TABLET_MAX_ASPECT;
 
         private float _portraitX = 1f; // Per instance: the settings preview has its own.

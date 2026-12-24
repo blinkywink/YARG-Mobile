@@ -135,11 +135,27 @@ namespace YARG.Input.Touch
         }
 
         private const float PAUSE_TOP = -100f; // Below the FPS / clock line.
+        private const float TABLET_PAUSE_TOP = -190f; // Below the lyric bar, above the rock meter.
+        private const float PAUSE_SIDE = 24f;
 
         /// <summary>Portrait with lyrics: the pause button sits just under the (bigger) lyric bar.</summary>
         private void PlacePauseButton()
         {
             var rect = (RectTransform) _pauseButton.transform;
+
+            // An iPad has no room beside the score box, so there it goes to the empty left side.
+            if (YARG.Gameplay.Visuals.HighwayCameraRendering.IsTabletLandscape)
+            {
+                rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0f, 1f);
+                rect.anchoredPosition = new Vector2(PAUSE_SIDE, TABLET_PAUSE_TOP);
+                return;
+            }
+            if (rect.pivot.x < 1f)
+            {
+                rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(1f, 1f);
+                rect.anchoredPosition = new Vector2(-PAUSE_SIDE, PAUSE_TOP);
+            }
+
             float y = PAUSE_TOP;
             float lyricBottom = YARG.Gameplay.HUD.LyricBar.PortraitBottom;
             if (!float.IsNaN(lyricBottom) &&
@@ -168,7 +184,7 @@ namespace YARG.Input.Touch
             rect.anchorMin = rect.anchorMax = new Vector2(1f, 1f);
             rect.pivot = new Vector2(1f, 1f);
             rect.sizeDelta = new Vector2(120f, 80f);
-            rect.anchoredPosition = new Vector2(-24f, PAUSE_TOP);
+            rect.anchoredPosition = new Vector2(-PAUSE_SIDE, PAUSE_TOP);
 
             YARG.Menu.IosTouchStyle.AddRoundedImage(rect.gameObject, YARG.Menu.IosTouchStyle.OutlineColor);
             var fill = NewRect("Fill", rect);

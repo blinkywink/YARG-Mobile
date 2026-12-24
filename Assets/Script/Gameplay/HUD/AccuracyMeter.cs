@@ -155,6 +155,10 @@ namespace YARG.Gameplay.HUD
             // Just under the pause button.
             if (_below != null)
             {
+                // (which is on the left on an iPad)
+                _root.anchorMin = _below.anchorMin;
+                _root.anchorMax = _below.anchorMax;
+                _root.pivot = _below.pivot;
                 _root.anchoredPosition = new Vector2(_below.anchoredPosition.x,
                     _below.anchoredPosition.y - _below.rect.height - 12f);
             }
