@@ -1,1 +1,41 @@
-{}
+{
+  "name": "YARG Mobile",
+  "identifier": "com.personal.yargios.repo",
+  "iconURL": "https://raw.githubusercontent.com/blinkywink/YARG-Mobile/repo/icon.png",
+  "apps": [
+    {
+      "name": "YARG (build 33)",
+      "bundleIdentifier": "com.personal.yargios",
+      "developerName": "blinkywink",
+      "subtitle": "Guitar rhythm game",
+      "localizedDescription": "Unofficial YARG for iPhone and iPad. Build 33. Freezes at the end of a song; a fixed build is coming.",
+      "iconURL": "https://raw.githubusercontent.com/blinkywink/YARG-Mobile/repo/icon.png",
+      "tintColor": "#FACC33",
+      "version": "0.1.0",
+      "versionDate": "2026-12-24T20:24:45Z",
+      "versionDescription": "Build 33. Freezes at the end of a song; a fixed build is coming.",
+      "downloadURL": "https://github.com/blinkywink/YARG-Mobile/releases/download/build33/YARG.ipa",
+      "size": 129033944,
+      "versions": [
+        {
+          "version": "0.1.0",
+          "buildVersion": "33",
+          "date": "2026-12-24T20:24:45Z",
+          "localizedDescription": "Build 33. Freezes at the end of a song; a fixed build is coming.",
+          "downloadURL": "https://github.com/blinkywink/YARG-Mobile/releases/download/build33/YARG.ipa",
+          "size": 129033944,
+          "minOSVersion": "15.0"
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {
+          "NSBluetoothAlwaysUsageDescription": "YARG uses Bluetooth for instrument controllers.",
+          "NSLocalNetworkUsageDescription": "The Wi-Fi Remote lets a computer on your network open YARG's folder.",
+          "NSMicrophoneUsageDescription": "YARG uses the microphone for vocals."
+        }
+      }
+    }
+  ],
+  "news": []
+}
