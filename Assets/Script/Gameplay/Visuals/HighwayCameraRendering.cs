@@ -40,6 +40,12 @@ namespace YARG.Gameplay.Visuals
         private const float PORTRAIT_STRIKE_WIDTH = 0.75f;     // Strike line width.
         private const float PORTRAIT_STRIKE_FROM_TOP = 0.82f;  // Strike line height (down from the top).
         private const float PORTRAIT_TOP_FROM_TOP = 0.43f;     // Top of the highway (just under the HUD).
+
+        private const float TABLET_SCALE = 1.5f;
+        private const float TABLET_MAX_ASPECT = 1.6f; // iPads are 4:3 to 3:2, iPhones 16:9 and wider.
+        private static bool IsTabletLandscape =>
+            Screen.width > Screen.height && Screen.width < Screen.height * TABLET_MAX_ASPECT;
+
         private float _portraitX = 1f; // Per instance: the settings preview has its own.
         private float _portraitY = 1f;
         private float _portraitYOffset;
@@ -307,6 +313,16 @@ namespace YARG.Gameplay.Visuals
                 if (HighwayCount() == 1 && Screen.height > Screen.width)
                 {
                     targetScreenWidth = Screen.width * PORTRAIT_LANE_WIDTH_PERCENT;
+                }
+
+                // YARG iOS port: an iPad's screen is less wide for its height, which leaves the highway
+                // small. It starts out larger there; the height limit below still applies, and
+                // enlarging it in the HUD editor takes over once that is the bigger of the two.
+                if (HighwayCount() == 1 && _gameManager != null && IsTabletLandscape)
+                {
+                    targetScreenWidth *= _scaleMultiplier > 1f
+                        ? Math.Max(1f, TABLET_SCALE / _scaleMultiplier)
+                        : TABLET_SCALE;
                 }
 
                 //Factor in scale multiplier (from hud scaling)

@@ -24,6 +24,20 @@ namespace YARG.Input.Polybar
 
         public const int WHAMMY_KEY = 0x33; // Semicolon, YARG's own keyboard default
 
+        /// <summary>
+        /// Whether a fret key is one the Polybar sends (numbers and F1-F5) rather than one somebody
+        /// plays on a normal keyboard (letters). Null for keys that are not frets.
+        /// </summary>
+        public static bool? IsPolybarFret(int key)
+        {
+            if (GetBit(key) is < GREEN or > ORANGE)
+            {
+                return null;
+            }
+
+            return key is >= 0x1E and <= 0x22 or >= 0x59 and <= 0x5D or >= 0x3A and <= 0x3E;
+        }
+
         /// <summary>The bit a key sets, or -1 if the key does nothing.</summary>
         public static int GetBit(int key)
         {

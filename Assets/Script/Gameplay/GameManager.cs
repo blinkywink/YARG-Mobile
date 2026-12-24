@@ -705,7 +705,15 @@ namespace YARG.Gameplay
                 ReplayInfo = replayInfo,
             };
 
-            RecordScores(replayInfo);
+            // The song is over either way: a score that can't be saved must not keep the player here
+            try
+            {
+                RecordScores(replayInfo);
+            }
+            catch (Exception e)
+            {
+                YargLogger.LogException(e, "Failed to record scores!");
+            }
 
             // Go to the score screen
             GlobalVariables.Instance.LoadScene(SceneIndex.Score);

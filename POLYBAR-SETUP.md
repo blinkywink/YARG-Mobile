@@ -24,15 +24,19 @@ iOS ignores the Polybar's normal Bluetooth gamepad mode, so it has to act as a k
 
 ## 2. Play
 
-Open YARG and press any fret. A message says which profile the Polybar was connected to. There is
-nothing to set up in the game. Until you have it, you can play by tapping the highway.
+Open YARG and press any fret. A message says which profile you are playing as. There is nothing to set
+up in the game: there are two profiles, "Polybar" (1-5) and "Keyboard" (letters), and on the main menu
+YARG switches to the one whose keys you press. Until you have it, you can play by tapping the highway.
 
 If the notes feel early or late, run the calibration in YARG's settings: Bluetooth adds a little delay,
 and Bluetooth headphones add a lot.
 
 ## 3. Songs
 
-Copy song folders or `.sng` files to **Files > On My iPhone > YARG > Songs** and go back to YARG.
+**Get Songs** on the main menu searches [Chorus Encore](https://www.enchor.us) for songs with a guitar
+part. Tap one to download it. It is in Quickplay once you go back to the main menu.
+
+Or add your own: Copy song folders or `.sng` files to **Files > On My iPhone > YARG > Songs** and go back to YARG.
 New songs are added by themselves. Unzip `.zip` files first by tapping them in Files.
 
 ## 120 fps

@@ -457,7 +457,7 @@ namespace YARG.Menu.Navigation
             return DisableMenuInputs || _inputBlockState.IsBlocked || LoadingScreen.IsActive || blockedByTextInput;
         }
 
-        private static bool IsTextInputFocused()
+        public static bool IsTextInputFocused()
         {
             var selectedGameObject = EventSystem.current?.currentSelectedGameObject;
             return selectedGameObject != null &&

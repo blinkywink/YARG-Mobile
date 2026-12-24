@@ -158,7 +158,15 @@ namespace YARG.Menu.ScoreScreen
             _bandScore.text = scoreScreenStats.BandScore.ToString("N0");
 
             // Put the scores in!
-            CreateScoreCards(scoreScreenStats);
+            // (Without the navigation scheme below there is no way off this screen.)
+            try
+            {
+                CreateScoreCards(scoreScreenStats);
+            }
+            catch (Exception e)
+            {
+                YargLogger.LogException(e, "Failed to show the score cards!");
+            }
 
             SetNavigationScheme();
 
@@ -704,6 +712,17 @@ namespace YARG.Menu.ScoreScreen
                 buttons.Add(_toggleOffsetEntry);
             }
 
+#if UNITY_IOS || UNITY_ANDROID || YARG_MOBILE_UI
+            // Enter and Escape on a keyboard (Start and Red) leave this screen too
+            buttons.Add(new NavigationScheme.Entry(MenuAction.Start, "Menu.Common.Continue",
+                () => _continueButtonEntry.Invoke(), hide: true));
+            if (!Setlist.HasNext)
+            {
+                buttons.Add(new NavigationScheme.Entry(MenuAction.Red, "Menu.Common.Continue",
+                    () => _continueButtonEntry.Invoke(), hide: true));
+            }
+#endif
+
             buttons.Add(_scrollLeftEntry);
             buttons.Add(_scrollRightEntry);
             buttons.Add(_scrollUpEntry);
@@ -751,6 +770,8 @@ namespace YARG.Menu.ScoreScreen
         private const float PORTRAIT_CARD_WIDTH = 485f;
         private const float PORTRAIT_BUTTON_HEIGHT = 150f;
         private const float PORTRAIT_ROW_HEIGHT = 120f;
+        private const float LANDSCAPE_BUTTON_HEIGHT = 100f;
+        private const float LANDSCAPE_BUTTON_BOTTOM = 95f;
 
         private RectTransform _touchRow;
         private RectTransform _accuracyLine;
@@ -811,6 +832,11 @@ namespace YARG.Menu.ScoreScreen
 
             foreach (var entry in entries)
             {
+                if (entry.Hide)
+                {
+                    continue;
+                }
+
                 var color = entry.Action switch
                 {
                     MenuAction.Red    => new Color(0.92f, 0.25f, 0.3f),
@@ -902,14 +928,24 @@ namespace YARG.Menu.ScoreScreen
             // The squeezed score box has no width: the score reads leftward from the stars.
             _bandScore.horizontalAlignment = portrait ? HorizontalAlignmentOptions.Right : _bandScoreAlign;
             EnsureBigContinue(scroll);
-            _bigContinue.SetActive(portrait);
             // Kept just under the cards (the safe-area fitting may move the scroll view's anchors).
             // (Placed through the safe-area fitter, which owns the anchors of this canvas's
             // children, from the scroll view's own unfitted anchor.)
             float bottomAnchor = IosMenuLayout.TryGetPlacement(scroll, out var scrollMin, out _) ? scrollMin.y : scroll.anchorMin.y;
             var buttonRect = (RectTransform) _bigContinue.transform;
-            IosMenuLayout.Place(buttonRect, new Vector2(0.06f, bottomAnchor), new Vector2(0.94f, bottomAnchor));
-            buttonRect.anchoredPosition = new Vector2(0f, _scrollOffsetMin.y + 15f);
+            if (portrait)
+            {
+                IosMenuLayout.Place(buttonRect, new Vector2(0.06f, bottomAnchor), new Vector2(0.94f, bottomAnchor));
+                buttonRect.sizeDelta = new Vector2(0f, PORTRAIT_BUTTON_HEIGHT);
+                buttonRect.anchoredPosition = new Vector2(0f, _scrollOffsetMin.y + 15f);
+            }
+            else
+            {
+                // Bottom right, above the help bar
+                IosMenuLayout.Place(buttonRect, new Vector2(0.78f, 0f), new Vector2(0.98f, 0f));
+                buttonRect.sizeDelta = new Vector2(0f, LANDSCAPE_BUTTON_HEIGHT);
+                buttonRect.anchoredPosition = new Vector2(0f, LANDSCAPE_BUTTON_BOTTOM);
+            }
             if (_touchRow != null)
             {
                 // The other actions (restart, favourite, advanced...) in a row above it.
@@ -978,7 +1014,9 @@ namespace YARG.Menu.ScoreScreen
             label.rectTransform.anchorMax = Vector2.one;
             label.rectTransform.offsetMin = label.rectTransform.offsetMax = Vector2.zero;
             label.font = _songTitle.font;
-            label.fontSize = 64f;
+            label.enableAutoSizing = true;
+            label.fontSizeMin = 24f;
+            label.fontSizeMax = 64f;
             label.fontStyle = FontStyles.Bold;
             label.alignment = TextAlignmentOptions.Center;
             label.color = new Color(0.08f, 0.06f, 0.16f);

@@ -2,11 +2,14 @@
 using System;
 using System.Linq;
 using System.Runtime.InteropServices;
+using UnityEngine;
 using UnityEngine.InputSystem;
 using YARG.Core;
 using YARG.Core.Game;
 using YARG.Core.Logging;
 using YARG.Input.Bindings;
+using YARG.Menu;
+using YARG.Menu.Navigation;
 using YARG.Menu.Persistent;
 using YARG.Player;
 
@@ -37,6 +40,11 @@ namespace YARG.Input.Polybar
 
         private static PolybarGuitar _guitar;
         private static bool _silenced;
+
+        private const string KEYBOARD_PROFILE = "Keyboard";
+        private const string POLYBAR_PROFILE = "Polybar";
+        private const string PROFILES_ADDED_KEY = "YargIos.GuitarProfilesAdded";
+        private static bool _profilesAdded;
 
         /// <summary>
         /// Whether YARG's own menu shortcut for a key has to be skipped: every key reaches YARG both
@@ -88,6 +96,8 @@ namespace YARG.Input.Polybar
         /// to then, so no input can be placed before it.</param>
         public static void Update(double currentTime, double lastUpdateTime)
         {
+            AddProfilesOnce();
+
             bool connected = YargKeyboard_IsConnected() != 0;
             if (connected && _guitar == null)
             {
@@ -109,6 +119,7 @@ namespace YARG.Input.Polybar
             _silenced = silenced;
 
             bool anyPressed = false;
+            bool? polybar = null;
             int count;
             do
             {
@@ -132,7 +143,11 @@ namespace YARG.Input.Polybar
                         continue;
                     }
 
-                    anyPressed |= key.Pressed != 0;
+                    if (key.Pressed != 0)
+                    {
+                        anyPressed = true;
+                        polybar = PolybarKeyMap.IsPolybarFret(key.Key) ?? polybar;
+                    }
                     double time = Math.Min(currentTime, Math.Max(currentTime - key.Age, lastUpdateTime));
                     InputSystem.QueueStateEvent(_guitar, BuildState(), time);
                 }
@@ -148,9 +163,10 @@ namespace YARG.Input.Polybar
                 return;
             }
 
-            if (anyPressed)
+            // Typing in a text box is not playing
+            if (anyPressed && !Navigator.IsTextInputFocused())
             {
-                ConnectPlayer();
+                ConnectPlayer(polybar);
             }
         }
 
@@ -176,15 +192,126 @@ namespace YARG.Input.Polybar
         }
 
         /// <summary>
+        /// Adds the "Keyboard" and "Polybar" profiles the first time the menu is reached. Done once
+        /// per install, so deleting one of them sticks (it comes back only when its keys are played
+        /// with no other profile to use).
+        /// </summary>
+        private static void AddProfilesOnce()
+        {
+            if (_profilesAdded || GlobalVariables.Instance == null || LoadingScreen.IsActive ||
+                GlobalVariables.Instance.CurrentScene != SceneIndex.Menu)
+            {
+                return;
+            }
+
+            _profilesAdded = true;
+            if (PlayerPrefs.GetInt(PROFILES_ADDED_KEY, 0) != 0)
+            {
+                return;
+            }
+
+            GetOrAddProfile(KEYBOARD_PROFILE);
+            GetOrAddProfile(POLYBAR_PROFILE);
+            PlayerContainer.SaveProfiles();
+            PlayerPrefs.SetInt(PROFILES_ADDED_KEY, 1);
+            PlayerPrefs.Save();
+        }
+
+        private static bool IsOwnProfile(YargProfile profile)
+        {
+            return !profile.IsBot && profile.GameMode == GameMode.FiveFretGuitar &&
+                profile.Name is KEYBOARD_PROFILE or POLYBAR_PROFILE;
+        }
+
+        private static YargProfile FindProfile(string name)
+        {
+            return PlayerContainer.Profiles.FirstOrDefault(p => IsOwnProfile(p) && p.Name == name);
+        }
+
+        private static YargProfile GetOrAddProfile(string name)
+        {
+            var profile = FindProfile(name);
+            if (profile != null)
+            {
+                return profile;
+            }
+
+            profile = new YargProfile
+            {
+                Name = name,
+                NoteSpeed = 5,
+                HighwayLength = 1,
+                GameMode = GameMode.FiveFretGuitar
+            };
+
+            // Start from what was already set up on the other one
+            var other = FindProfile(name == KEYBOARD_PROFILE ? POLYBAR_PROFILE : KEYBOARD_PROFILE);
+            if (other != null)
+            {
+                profile.NoteSpeed = other.NoteSpeed;
+                profile.HighwayLength = other.HighwayLength;
+                profile.CameraPreset = other.CameraPreset;
+                profile.HighwayPreset = other.HighwayPreset;
+                profile.ColorProfile = other.ColorProfile;
+                profile.ThemePreset = other.ThemePreset;
+                profile.EnginePreset = other.EnginePreset;
+            }
+
+            PlayerContainer.AddProfile(profile);
+            return profile;
+        }
+
+        /// <summary>
+        /// Switches between the "Keyboard" and "Polybar" profiles when the other one's keys are
+        /// played. Only on the main menu, where nothing is using the current profile yet, and never
+        /// away from a profile the player made.
+        /// </summary>
+        private static void SwitchProfile(bool polybar)
+        {
+            if (GlobalVariables.Instance.CurrentScene != SceneIndex.Menu || LoadingScreen.IsActive ||
+                MenuManager.Instance == null || MenuManager.Instance.CurrentMenu != MenuManager.Menu.MainMenu)
+            {
+                return;
+            }
+
+            string name = polybar ? POLYBAR_PROFILE : KEYBOARD_PROFILE;
+            var player = PlayerContainer.GetControllerUser(_guitar);
+            if (player == null || !IsOwnProfile(player.Profile) || player.Profile.Name == name)
+            {
+                return;
+            }
+
+            var profile = FindProfile(name);
+            if (profile == null || !PlayerContainer.SwapPlayerToProfile(player, profile))
+            {
+                return;
+            }
+
+            player.RefreshPresets();
+            player.DeviceInfo.AddController(_guitar);
+            PlayerContainer.SaveProfiles();
+            ToastManager.ToastSuccess($"Playing as {name}");
+        }
+
+        /// <summary>
         /// Gives the guitar to a player on its first key press, making a profile if needed, so that
         /// it works without a trip through the profile menu.
         /// </summary>
-        private static void ConnectPlayer()
+        /// <param name="polybar">Whether the Polybar's keys were played, null if it can't be told.</param>
+        private static void ConnectPlayer(bool? polybar)
         {
             var scene = GlobalVariables.Instance.CurrentScene;
-            if (LoadingScreen.IsActive || scene is not (SceneIndex.Menu or SceneIndex.Gameplay) ||
-                PlayerContainer.IsControllerTaken(_guitar))
+            if (LoadingScreen.IsActive || scene is not (SceneIndex.Menu or SceneIndex.Gameplay))
             {
+                return;
+            }
+
+            if (PlayerContainer.IsControllerTaken(_guitar))
+            {
+                if (polybar is { } keys)
+                {
+                    SwitchProfile(keys);
+                }
                 return;
             }
 
@@ -201,27 +328,17 @@ namespace YARG.Input.Polybar
 
             if (player == null)
             {
-                // The profile that used the Polybar last, then any free guitar profile
-                var profile = PlayerContainer.GetProfileForDevice(_guitar) ??
-                    PlayerContainer.Profiles.FirstOrDefault(p => !p.IsBot &&
-                        p.GameMode == GameMode.FiveFretGuitar && !PlayerContainer.IsProfileTaken(p));
-
-                if (profile == null)
+                // The profile that used the guitar last, unless that is the one for the other keys
+                var profile = PlayerContainer.GetProfileForDevice(_guitar);
+                if (profile == null || (polybar != null && IsOwnProfile(profile)))
                 {
-                    profile = new YargProfile
-                    {
-                        Name = "Polybar",
-                        NoteSpeed = 5,
-                        HighwayLength = 1,
-                        GameMode = GameMode.FiveFretGuitar
-                    };
-                    PlayerContainer.AddProfile(profile);
+                    profile = GetOrAddProfile(polybar == true ? POLYBAR_PROFILE : KEYBOARD_PROFILE);
                 }
 
                 player = PlayerContainer.CreatePlayerFromProfile(profile, true);
                 if (player == null)
                 {
-                    YargLogger.LogError("Could not connect a profile for the Polybar");
+                    YargLogger.LogError("Could not connect a profile for the keyboard");
                     return;
                 }
             }
@@ -231,7 +348,7 @@ namespace YARG.Input.Polybar
 
             // iOS can end the app without warning, so don't leave this for when it closes
             PlayerContainer.SaveProfiles();
-            ToastManager.ToastSuccess($"Polybar connected to {player.Profile.Name}");
+            ToastManager.ToastSuccess($"Playing as {player.Profile.Name}");
         }
     }
 }

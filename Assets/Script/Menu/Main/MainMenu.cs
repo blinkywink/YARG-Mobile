@@ -19,6 +19,9 @@ namespace YARG.Menu.Main
         private void Start()
         {
             _versionText.text = GlobalVariables.Instance.CurrentVersion;
+#if UNITY_IOS || YARG_MOBILE_UI
+            SongSearchMenu.AddMenuEntry(transform);
+#endif
             YARG.Menu.IosTouchStyle.ApplyMainMenuLayout(transform);
             YARG.Menu.IosTouchStyle.DecorateMenuEntries(transform);
 

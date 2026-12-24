@@ -40,6 +40,16 @@ namespace YARG.Menu.Navigation
             _onClick.RemoveAllListeners();
         }
 
+        /// <summary>
+        /// Also drops what the button was set up to do in the editor, which
+        /// <see cref="SetOnClickEvent"/> keeps.
+        /// </summary>
+        public void ReplaceOnClickEvent(UnityAction a)
+        {
+            _onClick = new Button.ButtonClickedEvent();
+            _onClick.AddListener(a);
+        }
+
         public void SetOnClickEvent(UnityAction a)
         {
             _onClick.RemoveAllListeners();
