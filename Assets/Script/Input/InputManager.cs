@@ -228,6 +228,14 @@ namespace YARG.Input
                 return;
             }
 
+#if UNITY_IOS && !UNITY_EDITOR
+            if (Polybar.PolybarInput.ReplacesEvent(eventPtr, device))
+            {
+                eventPtr.handled = true;
+                return;
+            }
+#endif
+
             double currentTime = CurrentInputTime;
 
             // Only check state events

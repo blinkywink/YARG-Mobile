@@ -4,6 +4,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 using YARG.Core;
 using YARG.Core.Game;
 using YARG.Core.Logging;
@@ -85,6 +86,49 @@ namespace YARG.Input.Polybar
             return false;
         }
 
+        /// <summary>
+        /// Whether an event is Unity's own report of the hardware keyboard, to be dropped: it is late
+        /// to let go of keys. <see cref="QueueKeyboardState"/> sends the real presses and releases.
+        /// </summary>
+        public static unsafe bool ReplacesEvent(InputEventPtr eventPtr, InputDevice device)
+        {
+            if (device is not Keyboard || _guitar == null)
+            {
+                return false;
+            }
+
+            // Typed text comes as another kind of event, and still has to get through
+            if (eventPtr.IsA<StateEvent>())
+            {
+                return (*(byte*) StateEvent.FromUnchecked(eventPtr)->state & 1) == 0;
+            }
+
+            return eventPtr.IsA<DeltaStateEvent>();
+        }
+
+        /// <summary>Puts the keys that are down right now on Unity's keyboard, for its bindings.</summary>
+        private static void QueueKeyboardState(double time)
+        {
+            var state = new KeyboardState();
+            // No key uses this first bit, so it marks the event as ours
+            state.Set(Key.None, true);
+            for (int usage = 0; usage < _keys.Length; usage++)
+            {
+                if (_keys[usage] && PolybarKeyMap.ToUnityKey(usage) is var key and not Key.None)
+                {
+                    state.Set(key, true);
+                }
+            }
+
+            foreach (var device in InputSystem.devices)
+            {
+                if (device is Keyboard)
+                {
+                    InputSystem.QueueStateEvent(device, state, time);
+                }
+            }
+        }
+
         public static void Initialize()
         {
             InputSystem.RegisterLayout<PolybarGuitar>();
@@ -133,6 +177,8 @@ namespace YARG.Input.Polybar
                     }
 
                     _keys[key.Key] = key.Pressed != 0;
+                    double time = Math.Min(currentTime, Math.Max(currentTime - key.Age, lastUpdateTime));
+                    QueueKeyboardState(time);
                     if (silenced)
                     {
                         continue;
@@ -148,7 +194,6 @@ namespace YARG.Input.Polybar
                         anyPressed = true;
                         polybar = PolybarKeyMap.IsPolybarFret(key.Key) ?? polybar;
                     }
-                    double time = Math.Min(currentTime, Math.Max(currentTime - key.Age, lastUpdateTime));
                     InputSystem.QueueStateEvent(_guitar, BuildState(), time);
                 }
             } while (count == _events.Length);
@@ -156,6 +201,7 @@ namespace YARG.Input.Polybar
             if (!connected)
             {
                 Array.Clear(_keys, 0, _keys.Length);
+                QueueKeyboardState(currentTime);
                 var removed = _guitar;
                 _guitar = null;
                 InputSystem.RemoveDevice(removed);

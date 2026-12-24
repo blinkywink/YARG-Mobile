@@ -14,35 +14,50 @@ namespace YARG.Input.Bindings
                 ActionStrings.FIVE_FRET_GREEN,
                 new ReusableButtonBinding(
                     ReusableBindingSetTemplates.FIVE_FRET_GUITAR[ActionStrings.FIVE_FRET_GREEN],
-                    new ReusableSingleButtonBindingConfig(ControllerFamily.ComputerKeyboard, ControlStrings.COMPUTER_KEYBOARD_DIGIT_1)
+                    new List<ReusableSingleButtonBindingConfig>() {
+                        new(ControllerFamily.ComputerKeyboard, ControlStrings.COMPUTER_KEYBOARD_D),
+                        new(ControllerFamily.ComputerKeyboard, ControlStrings.COMPUTER_KEYBOARD_DIGIT_1),
+                    }
                 )
             },
             {
                 ActionStrings.FIVE_FRET_RED,
                 new ReusableButtonBinding(
                     ReusableBindingSetTemplates.FIVE_FRET_GUITAR[ActionStrings.FIVE_FRET_RED],
-                    new ReusableSingleButtonBindingConfig(ControllerFamily.ComputerKeyboard, ControlStrings.COMPUTER_KEYBOARD_DIGIT_2)
+                    new List<ReusableSingleButtonBindingConfig>() {
+                        new(ControllerFamily.ComputerKeyboard, ControlStrings.COMPUTER_KEYBOARD_F),
+                        new(ControllerFamily.ComputerKeyboard, ControlStrings.COMPUTER_KEYBOARD_DIGIT_2),
+                    }
                 )
             },
             {
                 ActionStrings.FIVE_FRET_YELLOW,
                 new ReusableButtonBinding(
                     ReusableBindingSetTemplates.FIVE_FRET_GUITAR[ActionStrings.FIVE_FRET_YELLOW],
-                    new ReusableSingleButtonBindingConfig(ControllerFamily.ComputerKeyboard, ControlStrings.COMPUTER_KEYBOARD_DIGIT_3)
+                    new List<ReusableSingleButtonBindingConfig>() {
+                        new(ControllerFamily.ComputerKeyboard, ControlStrings.COMPUTER_KEYBOARD_J),
+                        new(ControllerFamily.ComputerKeyboard, ControlStrings.COMPUTER_KEYBOARD_DIGIT_3),
+                    }
                 )
             },
             {
                 ActionStrings.FIVE_FRET_BLUE,
                 new ReusableButtonBinding(
                     ReusableBindingSetTemplates.FIVE_FRET_GUITAR[ActionStrings.FIVE_FRET_BLUE],
-                    new ReusableSingleButtonBindingConfig(ControllerFamily.ComputerKeyboard, ControlStrings.COMPUTER_KEYBOARD_DIGIT_4)
+                    new List<ReusableSingleButtonBindingConfig>() {
+                        new(ControllerFamily.ComputerKeyboard, ControlStrings.COMPUTER_KEYBOARD_K),
+                        new(ControllerFamily.ComputerKeyboard, ControlStrings.COMPUTER_KEYBOARD_DIGIT_4),
+                    }
                 )
             },
             {
                 ActionStrings.FIVE_FRET_ORANGE,
                 new ReusableButtonBinding(
                     ReusableBindingSetTemplates.FIVE_FRET_GUITAR[ActionStrings.FIVE_FRET_ORANGE],
-                    new ReusableSingleButtonBindingConfig(ControllerFamily.ComputerKeyboard, ControlStrings.COMPUTER_KEYBOARD_DIGIT_5)
+                    new List<ReusableSingleButtonBindingConfig>() {
+                        new(ControllerFamily.ComputerKeyboard, ControlStrings.COMPUTER_KEYBOARD_L),
+                        new(ControllerFamily.ComputerKeyboard, ControlStrings.COMPUTER_KEYBOARD_DIGIT_5),
+                    }
                 )
             },
 
@@ -123,7 +138,7 @@ namespace YARG.Input.Bindings
 
         public static readonly Guid GUID_5F_GUITAR_ON_COMPUTER_KEYBOARD = new("3bb8bff6-580f-449d-9355-d1235e508be4");
         public static readonly ReusableBindingSet DefaultComputerKeyboardFiveFretGuitarGameplay = MakeHardcodedBindingSet(
-            "Default 5F Guitar on Computer Keyboard",
+            "D F J K L Guitar on Keyboard",
             GameMode.FiveFretGuitar,
             ControllerFamily.ComputerKeyboard,
             GUID_5F_GUITAR_ON_COMPUTER_KEYBOARD,

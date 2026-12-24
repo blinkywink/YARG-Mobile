@@ -12,7 +12,7 @@ iOS ignores the Polybar's normal Bluetooth gamepad mode, so it has to act as a k
 
 | Polybar | Key | Also accepted |
 |---|---|---|
-| Green, Red, Yellow, Blue, Orange | 1, 2, 3, 4, 5 | A S J K L, D F J K L, F1-F5, numpad 1-5 |
+| Green, Red, Yellow, Blue, Orange | 1, 2, 3, 4, 5 | D F J K L, A S J K L, F1-F5, numpad 1-5 |
 | Strum up / down | Up / Down arrow | |
 | Star power (and tilt) | Backspace | Space, H |
 | Start / pause | Enter | |

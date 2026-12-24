@@ -1,3 +1,5 @@
+using UnityEngine.InputSystem;
+
 namespace YARG.Input.Polybar
 {
     /// <summary>
@@ -36,6 +38,42 @@ namespace YARG.Input.Polybar
             }
 
             return key is >= 0x1E and <= 0x22 or >= 0x59 and <= 0x5D or >= 0x3A and <= 0x3E;
+        }
+
+        // Unity's names for the USB usages from 0x04 up to 0x63, in order
+        private static readonly Key[] _unityKeys =
+        {
+            Key.A, Key.B, Key.C, Key.D, Key.E, Key.F, Key.G, Key.H, Key.I, Key.J, Key.K, Key.L, Key.M,
+            Key.N, Key.O, Key.P, Key.Q, Key.R, Key.S, Key.T, Key.U, Key.V, Key.W, Key.X, Key.Y, Key.Z,
+            Key.Digit1, Key.Digit2, Key.Digit3, Key.Digit4, Key.Digit5,
+            Key.Digit6, Key.Digit7, Key.Digit8, Key.Digit9, Key.Digit0,
+            Key.Enter, Key.Escape, Key.Backspace, Key.Tab, Key.Space, Key.Minus, Key.Equals,
+            Key.LeftBracket, Key.RightBracket, Key.Backslash, Key.OEM1, Key.Semicolon, Key.Quote,
+            Key.Backquote, Key.Comma, Key.Period, Key.Slash, Key.CapsLock,
+            Key.F1, Key.F2, Key.F3, Key.F4, Key.F5, Key.F6, Key.F7, Key.F8, Key.F9, Key.F10, Key.F11, Key.F12,
+            Key.PrintScreen, Key.ScrollLock, Key.Pause, Key.Insert, Key.Home, Key.PageUp,
+            Key.Delete, Key.End, Key.PageDown, Key.RightArrow, Key.LeftArrow, Key.DownArrow, Key.UpArrow,
+            Key.NumLock, Key.NumpadDivide, Key.NumpadMultiply, Key.NumpadMinus, Key.NumpadPlus, Key.NumpadEnter,
+            Key.Numpad1, Key.Numpad2, Key.Numpad3, Key.Numpad4, Key.Numpad5,
+            Key.Numpad6, Key.Numpad7, Key.Numpad8, Key.Numpad9, Key.Numpad0, Key.NumpadPeriod,
+        };
+
+        // From 0xE0 up to 0xE7
+        private static readonly Key[] _unityModifiers =
+        {
+            Key.LeftCtrl, Key.LeftShift, Key.LeftAlt, Key.LeftMeta,
+            Key.RightCtrl, Key.RightShift, Key.RightAlt, Key.RightMeta,
+        };
+
+        /// <summary>Unity's name for a key, or <see cref="Key.None"/> if it has none.</summary>
+        public static Key ToUnityKey(int key)
+        {
+            if (key >= 0x04 && key - 0x04 < _unityKeys.Length)
+            {
+                return _unityKeys[key - 0x04];
+            }
+
+            return key is >= 0xE0 and <= 0xE7 ? _unityModifiers[key - 0xE0] : Key.None;
         }
 
         /// <summary>The bit a key sets, or -1 if the key does nothing.</summary>
