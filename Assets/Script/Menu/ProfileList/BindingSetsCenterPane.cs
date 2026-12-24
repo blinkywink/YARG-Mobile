@@ -114,6 +114,11 @@ namespace YARG.Menu.ProfileList
         {
             _contents.SetActive(true);
             RefreshDummyControllers();
+
+#if UNITY_IOS || YARG_MOBILE_UI
+            // YARG mobile ports: the controller dropdown is hidden, so pick the connected one
+            DummyController ??= _availableDummyControllers.Find(d => d is not null and not Gamepad { native: false });
+#endif
         }
 
         public void OnEnable()

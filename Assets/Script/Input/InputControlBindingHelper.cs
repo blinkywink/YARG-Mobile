@@ -46,6 +46,9 @@ namespace YARG.Input
 
         private const float GROUP_TIME_THRESHOLD = 0.1f;
 
+        /// <summary>The device whose next input will be bound, or null if none is being recorded.</summary>
+        public static InputDevice RecordingDevice { get; private set; }
+
         private State             _state;
         private InputDevice       _dummyController;
         private AllowedControl    _allowedControls = AllowedControl.All;
@@ -70,6 +73,7 @@ namespace YARG.Input
 
             _state = State.Waiting;
             _possibleControls.Clear();
+            RecordingDevice = controller;
 
             try
             {
@@ -87,6 +91,7 @@ namespace YARG.Input
             }
             finally
             {
+                RecordingDevice = null;
                 _state = State.Done;
                 _bindGroupingTimer = null;
                 InputState.onChange -= Listen;

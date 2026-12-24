@@ -228,15 +228,6 @@ namespace YARG.Input
                 return;
             }
 
-#if UNITY_IOS && !UNITY_EDITOR
-            // The Polybar's keys already arrive through its guitar device
-            if (device is Keyboard && Polybar.PolybarInput.IsActive)
-            {
-                eventPtr.handled = true;
-                return;
-            }
-#endif
-
             double currentTime = CurrentInputTime;
 
             // Only check state events

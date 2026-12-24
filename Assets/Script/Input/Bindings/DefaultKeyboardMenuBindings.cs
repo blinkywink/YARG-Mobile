@@ -29,7 +29,17 @@ namespace YARG.Input
 
         private readonly InputAction[] _inputActions = new InputAction[DefaultBindings.Length];
 
-        private static bool HasConnectedKeyboardProfile => PlayerContainer.HasConnectedKeyboardProfile();
+        private static bool ShouldIgnore(Key key)
+        {
+#if UNITY_IOS && !UNITY_EDITOR
+            // The guitar already turned this key into a menu input, or it is being bound
+            if (Polybar.PolybarInput.HandlesMenuKey(key))
+            {
+                return true;
+            }
+#endif
+            return PlayerContainer.HasConnectedKeyboardProfile();
+        }
 
         public DefaultKeyboardMenuBindings()
         {
@@ -44,7 +54,7 @@ namespace YARG.Input
                 var action = GetInputAction(menuAction, key);
                 action.performed += _ =>
                 {
-                    if (HasConnectedKeyboardProfile)
+                    if (ShouldIgnore(key))
                     {
                         return;
                     }
@@ -53,7 +63,7 @@ namespace YARG.Input
                 };
                 action.canceled += _ =>
                 {
-                    if (HasConnectedKeyboardProfile)
+                    if (ShouldIgnore(key))
                     {
                         return;
                     }

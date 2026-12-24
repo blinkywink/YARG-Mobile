@@ -36,12 +36,46 @@ namespace YARG.Input.Polybar
         private static readonly bool[] _keys = new bool[256];
 
         private static PolybarGuitar _guitar;
+        private static bool _silenced;
 
         /// <summary>
-        /// Whether the hardware keyboard is being used as a guitar. Unity's own events for it are
-        /// dropped then, as every key would otherwise count twice in the menus.
+        /// Whether YARG's own menu shortcut for a key has to be skipped: every key reaches YARG both
+        /// from the guitar and from Unity's keyboard, and would otherwise count twice in the menus.
         /// </summary>
-        public static bool IsActive => _guitar != null;
+        public static bool HandlesMenuKey(Key key)
+        {
+            if (InputControlBindingHelper.RecordingDevice != null)
+            {
+                return true;
+            }
+
+            // Escape and Tab are not part of the guitar, so they keep working as shortcuts
+            return key is not (Key.Escape or Key.Tab) &&
+                _guitar != null && !IsKeyboardInUse() && PlayerContainer.IsControllerTaken(_guitar);
+        }
+
+        /// <summary>
+        /// Whether the keys belong to Unity's keyboard device rather than the guitar: a player uses
+        /// the keyboard with their own bindings, or one of its keys is being bound right now.
+        /// </summary>
+        private static bool IsKeyboardInUse()
+        {
+            if (InputControlBindingHelper.RecordingDevice is Keyboard)
+            {
+                return true;
+            }
+
+            // Runs every frame, so no LINQ
+            foreach (var device in InputSystem.devices)
+            {
+                if (device is Keyboard && PlayerContainer.IsControllerTaken(device))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
 
         public static void Initialize()
         {
@@ -66,6 +100,14 @@ namespace YARG.Input.Polybar
                 return;
             }
 
+            // Let go of everything once when the keyboard takes over, then send nothing
+            bool silenced = IsKeyboardInUse();
+            if (silenced && !_silenced)
+            {
+                InputSystem.QueueStateEvent(_guitar, new PolybarGuitarState(), currentTime);
+            }
+            _silenced = silenced;
+
             bool anyPressed = false;
             int count;
             do
@@ -80,6 +122,11 @@ namespace YARG.Input.Polybar
                     }
 
                     _keys[key.Key] = key.Pressed != 0;
+                    if (silenced)
+                    {
+                        continue;
+                    }
+
                     if (key.Key != PolybarKeyMap.WHAMMY_KEY && PolybarKeyMap.GetBit(key.Key) < 0)
                     {
                         continue;
@@ -134,8 +181,8 @@ namespace YARG.Input.Polybar
         /// </summary>
         private static void ConnectPlayer()
         {
-            // The rules of a song are set when it starts, so only do this in the menus
-            if (LoadingScreen.IsActive || GlobalVariables.Instance.CurrentScene != SceneIndex.Menu ||
+            var scene = GlobalVariables.Instance.CurrentScene;
+            if (LoadingScreen.IsActive || scene is not (SceneIndex.Menu or SceneIndex.Gameplay) ||
                 PlayerContainer.IsControllerTaken(_guitar))
             {
                 return;
@@ -145,6 +192,12 @@ namespace YARG.Input.Polybar
             var player = PlayerContainer.Players.FirstOrDefault(p => !p.Profile.IsBot &&
                 p.Profile.GameMode == GameMode.FiveFretGuitar &&
                 p.DeviceInfo.Controllers.All(c => c is Gamepad && !c.native));
+
+            // A song can hand its touch player a guitar, but not take in a new player
+            if (player == null && scene == SceneIndex.Gameplay)
+            {
+                return;
+            }
 
             if (player == null)
             {
