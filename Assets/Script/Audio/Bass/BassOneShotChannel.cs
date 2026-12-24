@@ -285,7 +285,9 @@ namespace YARG.Audio.BASS
             }
 
             _disposed = true;
+            FreezeWatchdog.Audio("remove scheduled sounds");
             _nativeStream?.Dispose();
+            FreezeWatchdog.AudioDone();
             _nativeStream = null;
             var callback = Disposed;
             Disposed = null;

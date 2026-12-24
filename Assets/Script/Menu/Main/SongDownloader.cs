@@ -185,7 +185,7 @@ namespace YARG.Menu.Main
         }
 
         /// <summary>Names can contain colour tags, which are not part of the name.</summary>
-        private static string Clean(string text, string fallback)
+        internal static string Clean(string text, string fallback)
         {
             text = Regex.Replace(text, "<[^<>]*>", "").Trim();
             return text.Length > 0 ? text : fallback;

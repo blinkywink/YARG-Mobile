@@ -1,6 +1,7 @@
 #if UNITY_IOS || YARG_MOBILE_UI
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using Cysharp.Threading.Tasks;
 using TMPro;
@@ -18,7 +19,8 @@ namespace YARG.Menu.Main
 {
     /// <summary>
     /// YARG iOS port: the "Get Songs" screen. Search, tap a song, and it is in the library when the
-    /// screen is closed. Built in code and shown on top of the main menu.
+    /// screen is closed. "My Songs" switches to the installed songs, to delete them.
+    /// Built in code and shown on top of the main menu.
     /// </summary>
     public sealed class SongSearchMenu : MonoBehaviour
     {
@@ -36,12 +38,20 @@ namespace YARG.Menu.Main
         private static readonly Color _selectedColor = new(0.14f, 0.3f, 0.46f, 1f);
         private static readonly Color _accent = new(0.98f, 0.8f, 0.2f, 1f);
         private static readonly Color _done = new(0.35f, 0.8f, 0.45f, 1f);
+        private static readonly Color _delete = new(0.75f, 0.2f, 0.25f, 1f);
+        private static readonly Color _sure = new(1f, 0.35f, 0.25f, 1f);
         private static readonly Color _dark = new(0.08f, 0.06f, 0.16f, 1f);
         private static readonly Color _faded = new(1f, 1f, 1f, 0.65f);
 
+        // Showing thousands of songs at once would be slow
+        private const int INSTALLED_PAGE = 50;
+        // Pages searched in one go while every song on them is already installed
+        private const int MAX_EMPTY_PAGES = 5;
+
         private sealed class Row
         {
-            public SongDownloader.Song Song;
+            public SongDownloader.Song Song; // In the search
+            public InstalledSongs.Song Installed; // In "My Songs"
             public Image Card;
             public Image Button;
             public TextMeshProUGUI ButtonText;
@@ -64,8 +74,15 @@ namespace YARG.Menu.Main
         private int _page;
         private int _selected = -1;
         private readonly HashSet<string> _downloading = new();
-        private bool _downloadedAny;
+        private bool _changedAny;
         private bool _closing;
+
+        private InstalledSongs _installed;
+        private List<InstalledSongs.Song> _shownInstalled = new();
+        private bool _showInstalled;
+        private TextMeshProUGUI _modeText;
+        private TextMeshProUGUI _placeholder;
+        private Row _confirming; // Its button was pressed once, the next press deletes it
 
         /// <summary>
         /// Adds the "Get Songs" entry to the main menu, under Quickplay. Call before the menu is styled.
@@ -134,6 +151,7 @@ namespace YARG.Menu.Main
 
             _open = go.AddComponent<SongSearchMenu>();
             _open._font = font != null ? font : TMP_Settings.defaultFontAsset;
+            _open._installed = new InstalledSongs();
             _open.Build();
             _open.StartSearch();
         }
@@ -152,6 +170,8 @@ namespace YARG.Menu.Main
             PlaceTop(header, 0f, HEADER_HEIGHT);
             AddButton(header, "Back", new Color(1f, 1f, 1f, 0.15f), Color.white, 0f, 200f, Close);
             AddButton(header, "Search", _accent, _dark, 1f, 240f, StartSearch);
+            _modeText = AddButton(header, "My Songs", new Color(1f, 1f, 1f, 0.15f), Color.white, 1f, 260f,
+                SwitchMode, 260f);
             BuildInput(header);
 
             var status = NewRect("Status", panel);
@@ -172,14 +192,14 @@ namespace YARG.Menu.Main
         private void BuildInput(RectTransform header)
         {
             var box = NewRect("Search Box", header);
-            Stretch(box, 220f, 10f, 260f, 10f);
+            Stretch(box, 220f, 10f, 540f, 10f);
             var image = IosTouchStyle.AddRoundedImage(box.gameObject, new Color(1f, 1f, 1f, 0.12f));
 
             var area = NewRect("Text Area", box);
             Stretch(area, 30f, 6f, 30f, 6f);
             area.gameObject.AddComponent<RectMask2D>();
 
-            var placeholder = AddText(area, "Song or artist", 40f, new Color(1f, 1f, 1f, 0.4f),
+            _placeholder = AddText(area, "Song or artist", 40f, new Color(1f, 1f, 1f, 0.4f),
                 TextAlignmentOptions.MidlineLeft);
             var text = AddText(area, "", 40f, Color.white, TextAlignmentOptions.MidlineLeft);
 
@@ -191,7 +211,7 @@ namespace YARG.Menu.Main
             _input.targetGraphic = image;
             _input.textViewport = area;
             _input.textComponent = text;
-            _input.placeholder = placeholder;
+            _input.placeholder = _placeholder;
             _input.fontAsset = _font;
             _input.pointSize = 40f;
             _input.lineType = TMP_InputField.LineType.SingleLine;
@@ -236,8 +256,77 @@ namespace YARG.Menu.Main
             }
 
             _searched = _input.text.Trim();
+            if (_showInstalled)
+            {
+                ShowInstalled();
+                return;
+            }
+
             _page = 0;
             LoadPage().Forget();
+        }
+
+        /// <summary>Between searching for new songs and the list of installed ones.</summary>
+        private void SwitchMode()
+        {
+            if (_closing)
+            {
+                return;
+            }
+
+            // A search that is still going must not fill the other list
+            _search?.Cancel();
+            _showInstalled = !_showInstalled;
+            _modeText.text = _showInstalled ? "Get Songs" : "My Songs";
+            _placeholder.text = _showInstalled ? "Find in my songs" : "Song or artist";
+            _input.text = "";
+            ClearRows();
+            StartSearch();
+        }
+
+        private void ShowInstalled()
+        {
+            ClearRows();
+            _shownInstalled = _installed.Find(_searched);
+            AddInstalledPage();
+            ShowInstalledCount();
+        }
+
+        private void ShowInstalledCount()
+        {
+            _status.text = _shownInstalled.Count > 0
+                ? $"{_shownInstalled.Count:N0} songs installed. Press Delete twice to remove one."
+                : _searched.Length > 0 ? "None of your songs match" : "No songs installed";
+        }
+
+        private void AddInstalledPage()
+        {
+            if (_moreButton != null)
+            {
+                Destroy(_moreButton);
+                _moreButton = null;
+            }
+
+            foreach (var song in _shownInstalled.Skip(_rows.Count).Take(INSTALLED_PAGE).ToList())
+            {
+                AddInstalledRow(song);
+            }
+            if (_rows.Count < _shownInstalled.Count)
+            {
+                AddMoreButton();
+            }
+        }
+
+        private void LoadMore()
+        {
+            if (_showInstalled)
+            {
+                AddInstalledPage();
+            }
+            else
+            {
+                LoadPage().Forget();
+            }
         }
 
         private async UniTaskVoid LoadPage()
@@ -249,17 +338,30 @@ namespace YARG.Menu.Main
             var token = _search.Token;
 
             int page = _page + 1;
-            _status.text = page == 1 ? "Searching..." : "Loading more...";
+            bool first = page == 1;
+            _status.text = first ? "Searching..." : "Loading more...";
             try
             {
-                var (songs, found, more) = await SongDownloader.Search(_searched, page, token);
-                if (token.IsCancellationRequested)
+                List<SongDownloader.Song> songs;
+                int found;
+                bool more;
+                for (int tries = 1;; tries++, page++)
                 {
-                    return;
+                    (songs, found, more) = await SongDownloader.Search(_searched, page, token);
+                    if (token.IsCancellationRequested)
+                    {
+                        return;
+                    }
+
+                    songs.RemoveAll(song => song.IsDownloaded || _installed.Has(song.Name, song.Artist));
+                    if (songs.Count > 0 || !more || tries == MAX_EMPTY_PAGES)
+                    {
+                        break;
+                    }
                 }
 
                 _page = page;
-                if (page == 1)
+                if (first)
                 {
                     ClearRows();
                 }
@@ -279,8 +381,8 @@ namespace YARG.Menu.Main
                 }
 
                 _status.text = _rows.Count == 0 && !more
-                    ? "No songs found"
-                    : $"{found:N0} songs with guitar. Tap one to download it.";
+                    ? found > 0 ? "No new songs found. You already have these." : "No songs found"
+                    : $"{found:N0} songs with guitar. Songs you have are hidden. Tap one to download it.";
             }
             catch (OperationCanceledException)
             {
@@ -304,45 +406,52 @@ namespace YARG.Menu.Main
             }
             _rows.Clear();
             _moreButton = null;
+            _confirming = null;
             _selected = -1;
             _list.anchoredPosition = Vector2.zero;
         }
 
         private void AddRow(SongDownloader.Song song)
         {
+            string details = song.Artist;
+            if (song.LengthSeconds > 0)
+            {
+                details += $"  |  {song.LengthSeconds / 60}:{song.LengthSeconds % 60:00}";
+            }
+            if (song.Difficulty >= 0)
+            {
+                details += $"  |  Guitar {song.Difficulty}/6";
+            }
+            details += $"  |  by {song.Charter}";
+            AddRow(new Row { Song = song }, song.Name, details);
+        }
+
+        private void AddInstalledRow(InstalledSongs.Song song)
+        {
+            AddRow(new Row { Installed = song }, song.Name, $"{song.Artist}  |  by {song.Charter}");
+        }
+
+        private void AddRow(Row row, string name, string about)
+        {
             var rect = NewRect("Song", _list);
             var size = rect.gameObject.AddComponent<LayoutElement>();
             size.minHeight = size.preferredHeight = ROW_HEIGHT;
 
-            var row = new Row
-            {
-                Song = song,
-                Card = IosTouchStyle.AddRoundedImage(rect.gameObject, _rowColor),
-            };
+            row.Card = IosTouchStyle.AddRoundedImage(rect.gameObject, _rowColor);
 
             var title = NewRect("Title", rect);
             title.anchorMin = new Vector2(0f, 0.48f);
             title.anchorMax = Vector2.one;
             title.offsetMin = new Vector2(30f, 0f);
             title.offsetMax = new Vector2(-ROW_BUTTON_WIDTH - 30f, -8f);
-            AddText(title, song.Name, 38f, Color.white, TextAlignmentOptions.MidlineLeft);
+            AddText(title, name, 38f, Color.white, TextAlignmentOptions.MidlineLeft);
 
             var details = NewRect("Details", rect);
             details.anchorMin = Vector2.zero;
             details.anchorMax = new Vector2(1f, 0.48f);
             details.offsetMin = new Vector2(30f, 10f);
             details.offsetMax = new Vector2(-ROW_BUTTON_WIDTH - 30f, 0f);
-            string text = song.Artist;
-            if (song.LengthSeconds > 0)
-            {
-                text += $"  |  {song.LengthSeconds / 60}:{song.LengthSeconds % 60:00}";
-            }
-            if (song.Difficulty >= 0)
-            {
-                text += $"  |  Guitar {song.Difficulty}/6";
-            }
-            text += $"  |  by {song.Charter}";
-            AddText(details, text, 28f, _faded, TextAlignmentOptions.MidlineLeft);
+            AddText(details, about, 28f, _faded, TextAlignmentOptions.MidlineLeft);
 
             var button = NewRect("Get", rect);
             button.anchorMin = new Vector2(1f, 0f);
@@ -350,7 +459,7 @@ namespace YARG.Menu.Main
             button.offsetMin = new Vector2(-ROW_BUTTON_WIDTH - 15f, 20f);
             button.offsetMax = new Vector2(-15f, -20f);
             row.Button = IosTouchStyle.AddRoundedImage(button.gameObject, _accent);
-            row.Button.raycastTarget = false; // The whole row is the button
+            row.Button.raycastTarget = row.Installed != null; // To download, the whole row is the button
             row.ButtonText = AddText(button, "", 32f, _dark, TextAlignmentOptions.Center);
 
             var click = rect.gameObject.AddComponent<Button>();
@@ -359,15 +468,40 @@ namespace YARG.Menu.Main
             click.onClick.AddListener(() =>
             {
                 Select(_rows.IndexOf(row), false);
-                Download(row).Forget();
+                if (row.Song != null)
+                {
+                    Download(row).Forget();
+                }
             });
+
+            if (row.Installed != null)
+            {
+                // Only the button deletes, so that touching a song while scrolling is harmless
+                var delete = button.gameObject.AddComponent<Button>();
+                delete.targetGraphic = row.Button;
+                delete.navigation = new UnityEngine.UI.Navigation { mode = UnityEngine.UI.Navigation.Mode.None };
+                delete.onClick.AddListener(() =>
+                {
+                    Select(_rows.IndexOf(row), false);
+                    Delete(row);
+                });
+            }
 
             _rows.Add(row);
             ShowState(row);
         }
 
-        private static void ShowState(Row row)
+        private void ShowState(Row row)
         {
+            if (row.Installed != null)
+            {
+                bool sure = row == _confirming;
+                row.Button.color = sure ? _sure : _delete;
+                row.ButtonText.color = Color.white;
+                row.ButtonText.text = sure ? "Sure?" : "Delete";
+                return;
+            }
+
             bool have = row.Song.IsDownloaded;
             row.Button.color = have ? _done : _accent;
             row.ButtonText.text = have ? "In library" : "Download";
@@ -382,9 +516,68 @@ namespace YARG.Menu.Main
             var button = rect.gameObject.AddComponent<Button>();
             button.targetGraphic = image;
             button.navigation = new UnityEngine.UI.Navigation { mode = UnityEngine.UI.Navigation.Mode.None };
-            button.onClick.AddListener(() => LoadPage().Forget());
+            button.onClick.AddListener(LoadMore);
             AddText(rect, "More songs", 34f, Color.white, TextAlignmentOptions.Center);
             _moreButton = rect.gameObject;
+        }
+
+        /// <summary>The first press asks, the second one deletes.</summary>
+        private void Delete(Row row)
+        {
+            if (_closing)
+            {
+                return;
+            }
+
+            if (_confirming != row)
+            {
+                StopConfirming();
+                _confirming = row;
+                ShowState(row);
+                return;
+            }
+
+            StopConfirming();
+            string problem;
+            try
+            {
+                problem = _installed.Delete(row.Installed);
+            }
+            catch (Exception e)
+            {
+                YargLogger.LogException(e, "Failed to delete a song!");
+                problem = $"Could not delete {row.Installed.Name}";
+            }
+
+            // Even a failed delete may have removed some of its files
+            _changedAny = true;
+            if (problem != null)
+            {
+                ToastManager.ToastError(problem);
+                return;
+            }
+
+            int index = _rows.IndexOf(row);
+            _rows.RemoveAt(index);
+            _shownInstalled.Remove(row.Installed);
+            Destroy(row.Card.gameObject);
+            _selected = -1;
+            if (_rows.Count == 0)
+            {
+                AddInstalledPage();
+            }
+            Select(index, false);
+            ShowInstalledCount();
+        }
+
+        private void StopConfirming()
+        {
+            var row = _confirming;
+            _confirming = null;
+            if (row != null && row.ButtonText != null)
+            {
+                ShowState(row);
+            }
         }
 
         private async UniTaskVoid Download(Row row)
@@ -406,7 +599,12 @@ namespace YARG.Menu.Main
                     }
                 });
                 await SongDownloader.Download(row.Song, progress, _closed.Token);
-                _downloadedAny = true;
+                _changedAny = true;
+                _installed.Add(row.Song);
+                if (_showInstalled && !_closing)
+                {
+                    ShowInstalled();
+                }
             }
             catch (OperationCanceledException)
             {
@@ -438,7 +636,7 @@ namespace YARG.Menu.Main
             // Going down past the last song loads the next ones
             if (index >= _rows.Count && _moreButton != null)
             {
-                LoadPage().Forget();
+                LoadMore();
             }
 
             if (_selected >= 0 && _selected < _rows.Count)
@@ -446,6 +644,10 @@ namespace YARG.Menu.Main
                 _rows[_selected].Card.color = _rowColor;
             }
             _selected = Mathf.Clamp(index, 0, _rows.Count - 1);
+            if (_confirming != null && _confirming != _rows[_selected])
+            {
+                StopConfirming();
+            }
             var card = _rows[_selected].Card;
             card.color = _selectedColor;
 
@@ -468,7 +670,15 @@ namespace YARG.Menu.Main
         {
             if (_selected >= 0 && _selected < _rows.Count)
             {
-                Download(_rows[_selected]).Forget();
+                var row = _rows[_selected];
+                if (row.Installed != null)
+                {
+                    Delete(row);
+                }
+                else
+                {
+                    Download(row).Forget();
+                }
             }
         }
 
@@ -486,7 +696,7 @@ namespace YARG.Menu.Main
             }
 
             _closing = true;
-            bool rescan = _downloadedAny;
+            bool rescan = _changedAny;
             if (EventSystem.current != null)
             {
                 EventSystem.current.SetSelectedGameObject(null);
@@ -509,7 +719,7 @@ namespace YARG.Menu.Main
             }
             catch (Exception e)
             {
-                YargLogger.LogException(e, "Failed to add the downloaded songs!");
+                YargLogger.LogException(e, "Failed to update the song library!");
             }
         }
 
@@ -568,21 +778,21 @@ namespace YARG.Menu.Main
         }
 
         /// <summary>A button at the left (0) or right (1) end of its parent.</summary>
-        private void AddButton(RectTransform parent, string text, Color color, Color textColor, float side,
-            float width, Action onClick)
+        private TextMeshProUGUI AddButton(RectTransform parent, string text, Color color, Color textColor, float side,
+            float width, Action onClick, float inset = 0f)
         {
             var rect = NewRect(text, parent);
             rect.anchorMin = new Vector2(side, 0f);
             rect.anchorMax = new Vector2(side, 1f);
             rect.pivot = new Vector2(side, 0.5f);
             rect.sizeDelta = new Vector2(width, -20f);
-            rect.anchoredPosition = Vector2.zero;
+            rect.anchoredPosition = new Vector2(side > 0f ? -inset : inset, 0f);
             var image = IosTouchStyle.AddRoundedImage(rect.gameObject, color);
             var button = rect.gameObject.AddComponent<Button>();
             button.targetGraphic = image;
             button.navigation = new UnityEngine.UI.Navigation { mode = UnityEngine.UI.Navigation.Mode.None };
             button.onClick.AddListener(() => onClick());
-            AddText(rect, text, 36f, textColor, TextAlignmentOptions.Center);
+            return AddText(rect, text, 36f, textColor, TextAlignmentOptions.Center);
         }
     }
 }

@@ -29,6 +29,8 @@ namespace YARG.Audio.BASS
 
         private BassSongConnection? _connection;
         private bool           _hasConnectedOutput;
+        // Stays set when the song plays to its end, where IsOutputPlaying turns false by itself
+        private bool           _outputStarted;
         private double         _lastSongPosition;
         private int            _longestHandle;
         private OutputChannel? _outputChannel;
@@ -164,6 +166,7 @@ namespace YARG.Audio.BASS
             _stemPipeline.SetAttributeWriter(null);
             _connection?.Dispose();
             _connection = null;
+            _outputStarted = false;
         }
 
         public ReadAheadStats GetReadAheadStats() => _connection?.GetReadAheadStats() ?? default;
@@ -195,6 +198,8 @@ namespace YARG.Audio.BASS
                 return false;
             }
 
+            _outputStarted = true;
+
             foreach (var oneShot in _oneShots)
             {
                 oneShot.SetPlaybackPaused(false);
@@ -205,23 +210,22 @@ namespace YARG.Audio.BASS
 
         protected override int Pause_Internal()
         {
-            if (!IsOutputPlaying)
+            // A song that reached its end still has its mixers and one-shots running
+            if (!IsOutputPlaying && !_outputStarted)
             {
                 return 0;
             }
 
+            FreezeWatchdog.Audio("pause song", Name);
             int error = _connection?.Pause() ?? -1;
-            if (error != 0)
-            {
-                return error;
-            }
-
+            _outputStarted = false;
             foreach (var oneShot in _oneShots)
             {
                 oneShot.SetPlaybackPaused(true);
             }
 
-            return 0;
+            FreezeWatchdog.AudioDone();
+            return error;
         }
 
         protected override void FadeIn_Internal(double maxVolume, double duration)
@@ -302,7 +306,7 @@ namespace YARG.Audio.BASS
 
         protected override void SetPosition_Internal(double position)
         {
-            bool wasPlaying = IsOutputPlaying;
+            bool wasPlaying = IsOutputPlaying || _outputStarted;
             Pause_Internal();
 
             double playbackOffset = PlaybackStartOffset * _songSpeed;

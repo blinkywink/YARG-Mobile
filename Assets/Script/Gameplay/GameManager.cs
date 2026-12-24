@@ -259,8 +259,11 @@ namespace YARG.Gameplay
             EngineManager.OnUnisonPhraseSuccess -= OnUnisonPhraseSuccess;
 
             // Stop playback-owned work before teardown callbacks touch the mixer or UI.
+            FreezeWatchdog.Step("leaving the song: metronome");
             _metronomeScheduler?.Dispose();
+            FreezeWatchdog.Step("leaving the song: claps");
             _crowdClapScheduler?.Dispose();
+            FreezeWatchdog.Step("leaving the song: volumes and menus");
             _songRunner?.Dispose();
 
             _volumeTween?.Kill();
@@ -280,11 +283,15 @@ namespace YARG.Gameplay
             }
 
             // Crowd teardown stops SFX through GlobalAudioHandler, so it must happen while audio is initialized.
+            FreezeWatchdog.Step("leaving the song: crowd");
             CrowdEventHandler?.Dispose();
 
+            FreezeWatchdog.Step("leaving the song: song audio");
             _mixer?.Dispose();
 
+            FreezeWatchdog.Step("leaving the song: background");
             BackgroundManager.Dispose();
+            FreezeWatchdog.Step("left the song");
 
             // Reset the time scale back, as it would be 0 at this point (because of pausing)
             Time.timeScale = 1f;
@@ -318,13 +325,17 @@ namespace YARG.Gameplay
             }
 
             // Update handlers
+            FreezeWatchdog.Step("song clock");
             _songRunner.Update();
 
             ApplySongSpeed();
+            FreezeWatchdog.Step("beat events");
             BeatEventHandler.Update(_songRunner.SongTime, _songRunner.VisualTime);
+            FreezeWatchdog.Step("crowd events");
             CrowdEventHandler?.Update(_songRunner.SongTime);
 
             // Update players
+            FreezeWatchdog.Step("players");
             int totalScore = 0;
             foreach (var player in _players)
             {
@@ -338,17 +349,21 @@ namespace YARG.Gameplay
                 _frameTimes.Add(_songRunner.InputTime);
             }
 
+            FreezeWatchdog.Step("band score");
             BandScore = totalScore;
             EngineManager.UpdateStars();
 
             // End song if needed (required for the [end] event)
             if (_songRunner.SongTime >= SongLength)
             {
+                FreezeWatchdog.Step("ending the song");
                 if (EndSong())
                 {
                     return;
                 }
             }
+
+            FreezeWatchdog.Step("the rest of the frame, in a song");
         }
 
 
@@ -645,12 +660,18 @@ namespace YARG.Gameplay
             => _songRunner.GetAudioPlaybackTime(songTime);
 
         private bool _songEnded;
+        private bool _songEndLogged;
 
         private bool EndSong()
         {
-            _crowdClapScheduler?.Dispose();
-            // Dispose the crowd handler
-            CrowdEventHandler?.Dispose();
+            // The claps and crowd are left to OnDestroy, once the audio is stopped. Removing them
+            // here, while the audio thread is playing them, is the likely cause of a freeze on iOS.
+            if (!_songEndLogged)
+            {
+                _songEndLogged = true;
+                YargLogger.LogFormatInfo("Reached the end of the song at {0} (length {1})",
+                    _songRunner.SongTime, SongLength);
+            }
 
             if (IsPractice)
             {
@@ -674,7 +695,11 @@ namespace YARG.Gameplay
             // while it plays.
             YargLogger.LogInfo("Song ended, stopping playback");
             _songEnded = true;
+            FreezeWatchdog.Step("ending the song: stopping the audio");
             _songRunner.Pause();
+            FreezeWatchdog.Step("ending the song: stopping the sound effects");
+            GlobalAudioHandler.PauseAllSfx();
+            FreezeWatchdog.Step("ending the song: saving");
 
 #nullable enable
             ReplayInfo? replayInfo = null;
@@ -716,6 +741,7 @@ namespace YARG.Gameplay
 
             // Go to the score screen
             YargLogger.LogInfo("Song ended, opening the results");
+            FreezeWatchdog.Step("opening the results");
             GlobalVariables.Instance.LoadScene(SceneIndex.Score);
             return true;
         }

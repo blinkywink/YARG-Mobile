@@ -208,9 +208,9 @@ namespace YARG.Audio.BASS
         public int Pause()
         {
             int error = SetSongPaused(true);
+            SetSongOutputPaused(true);
             if (error == 0)
             {
-                SetSongOutputPaused(true);
                 _positionPaused = !_output.UsesIndependentClock && TryGetPositionSnapshot(out _pausedPosition);
             }
 

@@ -1,6 +1,8 @@
 #nullable enable
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Threading;
 using ManagedBass;
 using ManagedBass.Mix;
 using YARG.Core.Audio;
@@ -24,7 +26,10 @@ namespace YARG.Audio.BASS
         private readonly object       _stateLock = new();
         private readonly HashSet<int> _voices    = new();
         private          bool         _disposed;
-        private          bool         _endNotificationQueued;
+        private          int          _endNotificationQueued;
+
+        // Voices BASS has freed, until the next call that holds the state lock takes them out
+        private readonly ConcurrentQueue<int> _freedVoices = new();
 
         private OutputChannel? _outputChannel;
         private double         _volume = 1;
@@ -54,6 +59,7 @@ namespace YARG.Audio.BASS
             {
                 lock (_stateLock)
                 {
+                    RemoveFreedVoices();
                     foreach (int voice in _voices)
                     {
                         var state = Bass.ChannelIsActive(voice);
@@ -75,6 +81,7 @@ namespace YARG.Audio.BASS
             {
                 lock (_stateLock)
                 {
+                    RemoveFreedVoices();
                     foreach (int voice in _voices)
                     {
                         if (BassMix.ChannelHasFlag(voice, BassFlags.MixerChanPause))
@@ -123,6 +130,7 @@ namespace YARG.Audio.BASS
                     return false;
                 }
 
+                RemoveFreedVoices();
                 var flags = BassFlags.Decode | SAMPLE_CHANNEL_STREAM;
                 if (loop)
                 {
@@ -177,8 +185,10 @@ namespace YARG.Audio.BASS
 
         public void Stop(int fadeOutMilliseconds = 0)
         {
+            FreezeWatchdog.Audio("stop sound", _name);
             lock (_stateLock)
             {
+                RemoveFreedVoices();
                 foreach (int voice in new List<int>(_voices))
                 {
                     bool paused = BassMix.ChannelHasFlag(voice, BassFlags.MixerChanPause);
@@ -192,12 +202,15 @@ namespace YARG.Audio.BASS
                     Bass.StreamFree(voice);
                 }
             }
+            FreezeWatchdog.AudioDone();
         }
 
         public void Pause()
         {
+            FreezeWatchdog.Audio("pause sound", _name);
             lock (_stateLock)
             {
+                RemoveFreedVoices();
                 foreach (int voice in _voices)
                 {
                     var state = Bass.ChannelIsActive(voice);
@@ -207,12 +220,14 @@ namespace YARG.Audio.BASS
                     }
                 }
             }
+            FreezeWatchdog.AudioDone();
         }
 
         public void Resume()
         {
             lock (_stateLock)
             {
+                RemoveFreedVoices();
                 foreach (int voice in _voices)
                 {
                     if (BassMix.ChannelHasFlag(voice, BassFlags.MixerChanPause))
@@ -228,6 +243,7 @@ namespace YARG.Audio.BASS
             lock (_stateLock)
             {
                 _volume = volume;
+                RemoveFreedVoices();
                 foreach (int voice in _voices)
                 {
                     if (_fadingVoices.Contains(voice) || Bass.ChannelIsActive(voice) == PlaybackState.Stopped)
@@ -248,6 +264,7 @@ namespace YARG.Audio.BASS
             lock (_stateLock)
             {
                 _outputChannel = outputChannel;
+                RemoveFreedVoices();
                 foreach (int voice in _voices)
                 {
                     if (Bass.ChannelIsActive(voice) != PlaybackState.Stopped)
@@ -269,32 +286,36 @@ namespace YARG.Audio.BASS
             return stream;
         }
 
+        // Called by BASS, which may be holding locks of its own (on the audio thread) that the main
+        // thread is waiting for inside the state lock. So this must never wait for the state lock.
         private void OnVoiceFreed(int _, int channelHandle, int __, IntPtr ___)
         {
-            lock (_stateLock)
+            _freedVoices.Enqueue(channelHandle);
+            if (_playbackEnded != null && Interlocked.Exchange(ref _endNotificationQueued, 1) == 0)
             {
-                if (!_voices.Remove(channelHandle))
-                {
-                    return;
-                }
-
-                _fadingVoices.Remove(channelHandle);
-                if (_disposed || _voices.Count > 0 || _playbackEnded == null || _endNotificationQueued)
-                {
-                    return;
-                }
-
-                _endNotificationQueued = true;
                 UnityMainThreadCallback.QueueEvent(NotifyPlaybackEnded);
+            }
+        }
+
+        /// <summary>Forgets the voices BASS has freed. Call with the state lock held.</summary>
+        private void RemoveFreedVoices()
+        {
+            while (_freedVoices.TryDequeue(out int voice))
+            {
+                _voices.Remove(voice);
+                _fadingVoices.Remove(voice);
             }
         }
 
         private void NotifyPlaybackEnded()
         {
+            // Before looking at the voices, so one that ends from here on is notified again
+            Interlocked.Exchange(ref _endNotificationQueued, 0);
+
             Action? playbackEnded;
             lock (_stateLock)
             {
-                _endNotificationQueued = false;
+                RemoveFreedVoices();
                 playbackEnded = !_disposed && _voices.Count == 0 ? _playbackEnded : null;
             }
 

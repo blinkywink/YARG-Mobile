@@ -52,7 +52,10 @@ namespace YARG.Audio.BASS
         protected override void Play_Internal(double duration)
         {
             int fadeInMilliseconds = duration > 0 ? (int) Math.Round(duration * 1000) : 0;
-            if (!_samplePlayer.Play(_canLoop, fadeInMilliseconds))
+            FreezeWatchdog.Audio("play sound", _path);
+            bool played = _samplePlayer.Play(_canLoop, fadeInMilliseconds);
+            FreezeWatchdog.AudioDone();
+            if (!played)
             {
                 return;
             }
