@@ -42,7 +42,7 @@ namespace YARG.Input.Polybar
     /// default guitar bindings, menus and rules all apply. <see cref="PolybarInput"/> feeds it.
     /// </summary>
     [Preserve]
-    [InputControlLayout(stateType = typeof(PolybarGuitarState), displayName = "Polybar Guitar")]
+    [InputControlLayout(stateType = typeof(PolybarGuitarState), displayName = "Keyboard or Polybar (ready to play)")]
     public class PolybarGuitar : FiveFretGuitar
     {
     }

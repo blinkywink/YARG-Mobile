@@ -292,6 +292,10 @@ namespace YARG.Menu.ProfileList
                 {
                     deviceName = "Touch Controls (on-screen)";
                 }
+                else if (controller is Keyboard)
+                {
+                    deviceName = "Keyboard (only for your own key bindings)";
+                }
 #endif
                 var text = (existingUser is null) ?
                     deviceName :
@@ -507,7 +511,11 @@ namespace YARG.Menu.ProfileList
                 return;
             }
 
-            if (!Profile.IsBot && player.DeviceInfo.HasNoDevices)
+            bool needsController = !Profile.IsBot && player.DeviceInfo.HasNoDevices;
+#if UNITY_IOS && !UNITY_EDITOR
+            needsController = needsController && !YARG.Input.Polybar.PolybarInput.TakeOver(player);
+#endif
+            if (needsController)
             {
                 // Prompt the user to select a device
                 if (!await PromptAddController())

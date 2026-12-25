@@ -100,7 +100,7 @@ namespace YARG.Input.Polybar
             // Typed text comes as another kind of event, and still has to get through
             if (eventPtr.IsA<StateEvent>())
             {
-                return (*(byte*) StateEvent.FromUnchecked(eventPtr)->state & 1) == 0;
+                return (*(byte*) StateEvent.From(eventPtr)->state & 1) == 0;
             }
 
             return eventPtr.IsA<DeltaStateEvent>();
@@ -127,6 +127,31 @@ namespace YARG.Input.Polybar
                     InputSystem.QueueStateEvent(device, state, time);
                 }
             }
+        }
+
+        /// <summary>
+        /// Gives the guitar to a guitar profile that was just connected without any controller, taking
+        /// it from whoever has the keyboard, so nobody has to know which controller to pick.
+        /// </summary>
+        /// <returns>False when there is no keyboard, or it is not a five-fret guitar profile.</returns>
+        public static bool TakeOver(YargPlayer player)
+        {
+            if (_guitar == null || player.Profile.IsBot || player.Profile.GameMode != GameMode.FiveFretGuitar)
+            {
+                return false;
+            }
+
+            foreach (var other in PlayerContainer.Players.ToArray())
+            {
+                if (other != player && other.DeviceInfo.Controllers.Any(c => c is Keyboard || c == _guitar))
+                {
+                    PlayerContainer.DisposePlayer(other);
+                }
+            }
+
+            player.DeviceInfo.AddController(_guitar);
+            PlayerContainer.SaveProfiles();
+            return true;
         }
 
         public static void Initialize()
