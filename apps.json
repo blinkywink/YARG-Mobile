@@ -4,26 +4,26 @@
   "iconURL": "https://raw.githubusercontent.com/blinkywink/YARG-Mobile/repo/icon.png",
   "apps": [
     {
-      "name": "YARG (build 33)",
+      "name": "YARG (build 42)",
       "bundleIdentifier": "com.personal.yargios",
       "developerName": "blinkywink",
       "subtitle": "Guitar rhythm game",
-      "localizedDescription": "Unofficial YARG for iPhone and iPad. Build 33. Freezes at the end of a song; a fixed build is coming.",
+      "localizedDescription": "Unofficial YARG for iPhone and iPad. Build 42. Sticky keys and end-of-song freeze fixes (still being tested), My Songs with Delete, simpler profiles.",
       "iconURL": "https://raw.githubusercontent.com/blinkywink/YARG-Mobile/repo/icon.png",
       "tintColor": "#FACC33",
       "version": "0.1.0",
-      "versionDate": "2026-12-24T20:24:45Z",
-      "versionDescription": "Build 33. Freezes at the end of a song; a fixed build is coming.",
-      "downloadURL": "https://github.com/blinkywink/YARG-Mobile/releases/download/build33/YARG.ipa",
-      "size": 129033944,
+      "versionDate": "2026-12-25T22:47:41Z",
+      "versionDescription": "Build 42. Sticky keys and end-of-song freeze fixes (still being tested), My Songs with Delete, simpler profiles.",
+      "downloadURL": "https://github.com/blinkywink/YARG-Mobile/releases/download/build42/YARG.ipa",
+      "size": 129007606,
       "versions": [
         {
           "version": "0.1.0",
-          "buildVersion": "33",
-          "date": "2026-12-24T20:24:45Z",
-          "localizedDescription": "Build 33. Freezes at the end of a song; a fixed build is coming.",
-          "downloadURL": "https://github.com/blinkywink/YARG-Mobile/releases/download/build33/YARG.ipa",
-          "size": 129033944,
+          "buildVersion": "42",
+          "date": "2026-12-25T22:47:41Z",
+          "localizedDescription": "Build 42. Sticky keys and end-of-song freeze fixes (still being tested), My Songs with Delete, simpler profiles.",
+          "downloadURL": "https://github.com/blinkywink/YARG-Mobile/releases/download/build42/YARG.ipa",
+          "size": 129007606,
           "minOSVersion": "15.0"
         }
       ],
